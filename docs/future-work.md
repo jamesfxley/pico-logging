@@ -26,8 +26,8 @@ prioritised.
 A consumer that needs an RP2040 build. Then CR-1 is re-specified to the
 operations the log path performs, and the assertion is split per architecture,
 as pico-util's publication protocol already does. Then a `pico_w` firmware
-leg in CI builds pico-logging, pico-time and pico-http, and `PLATFORM rp2350`
-is dropped from all three.
+leg in CI builds pico-logging and pico-time, and `PLATFORM rp2350` is dropped
+from both.
 
 ### Version cost
 
@@ -35,10 +35,9 @@ Not breaking under `EN-06.1`: it adds a platform.
 
 ### Affected repositories
 
-pico-logging; pico-time:FW-1, pico-http:FW-1 and pico-bno085:FW-1, partner
-entries that cite this one. pico-time and pico-http link pico-logging and are
-refused on the RP2040 through it. pico-bno085 also declares
-`PLATFORM rp2350`.
+pico-logging; pico-time:FW-1 and pico-bno085:FW-1, partner entries that cite
+this one. pico-time links pico-logging and is refused on the RP2040 through it.
+pico-bno085 also declares `PLATFORM rp2350`.
 
 ## FW-2 — Per-module log levels
 

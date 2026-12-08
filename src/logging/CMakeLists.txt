@@ -35,7 +35,7 @@ target_include_directories(pico_logging_logging PUBLIC
 target_compile_features(pico_logging_logging PUBLIC cxx_std_20)
 
 target_link_libraries(pico_logging_logging
-    # PUBLIC: RingSink stores its slots in a pico_util::RingBuffer, so that
+    # PUBLIC: RingSink stores its slots in an emb_util::RingBuffer, so that
     # header reaches a consumer through ring_sink.hpp.
-    PUBLIC pico_util::core
+    PUBLIC emb_util::core
     PRIVATE pico_logging_strict)

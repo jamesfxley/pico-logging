@@ -121,7 +121,7 @@ target sink. Installed with `set_sink`, the ring has as many producers as the
 image has contexts that log, so the lock is a template parameter the caller must
 supply and not an option. On the RP2350 the SDK's `critical_section` is that
 lock; the library itself contains no platform code. The ring underneath is
-pico-util's `RingBuffer` with `SpscCounter`: the lock makes the producers one
+emb-util's `RingBuffer` with `SpscCounter`: the lock makes the producers one
 writer, so the single-producer counter stays correct.
 
 A line longer than a slot is dropped whole and counted, not cut, and a full ring

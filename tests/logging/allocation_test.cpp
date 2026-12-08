@@ -4,7 +4,7 @@
 // The only test that replaces the global allocation functions, so it is its own
 // executable: the replacement is program-wide. The counter is armed around the
 // statements under test only, because GoogleTest allocates while reporting. The
-// replaced functions are pico_util::testing's, which replace every form, so no
+// replaced functions are emb_util::testing's, which replace every form, so no
 // block crosses allocators.
 
 #include <gtest/gtest.h>
@@ -18,18 +18,18 @@
 #include <string>
 #include <string_view>
 
+#include "emb_util/testing/allocation_counter.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/ring_sink.hpp"
 #include "pico_logging/logging/sinks.hpp"
-#include "pico_util/testing/allocation_counter.hpp"
 
 // Exactly one translation unit per executable may include this: the replaceable
 // allocation functions cannot be inline, so a second include fails to link.
-#include "pico_util/testing/allocation_operators.ipp"  // IWYU pragma: keep, it defines the replaced operators
+#include "emb_util/testing/allocation_operators.ipp"  // IWYU pragma: keep, it defines the replaced operators
 
 namespace {
 
-using pico_util::testing::AllocationGuard;
+using emb_util::testing::AllocationGuard;
 
 /// Sink with fixed storage, so the counter sees only the library's allocations.
 class FixedSink : public pico_logging::Sink {

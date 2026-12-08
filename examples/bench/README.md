@@ -16,15 +16,13 @@ or the SDK version changes, re-run it and do not assume a result.
 ```sh
 PICO_SDK_PATH=/path/to/pico-sdk \
   cmake -S examples/bench -B build-device -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DFETCHCONTENT_SOURCE_DIR_PICO_UTIL=/path/to/pico-util
+        -DFETCHCONTENT_SOURCE_DIR_EMB_UTIL=/path/to/emb-util
 cmake --build build-device          # -> build-device/*.uf2
 ```
 
-`FETCHCONTENT_SOURCE_DIR_PICO_UTIL` names the pico-util checkout to measure
-against. The sibling-checkout lookup resolves from the top-level source
-directory, which for this project is `examples/bench/`, so it does not find a
-checkout beside the repository; without the override the configure fetches
-pico-util's pinned release instead.
+`FETCHCONTENT_SOURCE_DIR_EMB_UTIL` names the emb-util checkout to measure
+against. A checkout beside the repository is never found on its own, so without
+the override the configure fetches emb-util's pinned release.
 
 Flash the board from a library checkout with the family device CLI:
 `python3 -m infra.pico_tooling device flash --serial <serial> --console --until '<heading>' --timeout 90 <image>`.
@@ -58,7 +56,7 @@ drivers; its report is still read over USB, so no UART adapter is needed:
 PICO_SDK_PATH=/path/to/pico-sdk \
   cmake -S examples/bench -B build-device-uart -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -DPICO_LOGGING_DEVICE_STDIO_UART=ON \
-        -DFETCHCONTENT_SOURCE_DIR_PICO_UTIL=/path/to/pico-util
+        -DFETCHCONTENT_SOURCE_DIR_EMB_UTIL=/path/to/emb-util
 cmake --build build-device-uart --target cr4_ring_sink_costs
 ```
 

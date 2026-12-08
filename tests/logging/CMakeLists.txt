@@ -62,7 +62,7 @@ target_include_directories(pico_logging_level_odr_tests PRIVATE level_odr)
 house_cxx_add_module_test(pico_logging logging
     NAME pico_logging_allocation_tests
     SOURCES allocation_test.cpp
-    LIBRARIES pico_util::testing
+    LIBRARIES emb_util::testing
 )
 
 # No LOGGING_GLOBAL_LEVEL: RingSink queues whatever a sink is handed and is

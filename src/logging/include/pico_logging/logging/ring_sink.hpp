@@ -8,9 +8,9 @@
 #include <cstdint>
 #include <string_view>
 
+#include "emb_util/containers/ring_buffer.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/sinks.hpp"
-#include "pico_util/containers/ring_buffer.hpp"
 
 /// \file ring_sink.hpp
 /// A sink an interrupt handler can write to: the producer copies its line into
@@ -147,7 +147,7 @@ class RingSink final : public Sink {
     // SpscCounter and not SingleContextCounter: the count must publish a
     // slot's bytes in both directions (CR-4). A single-context ring would pass
     // every host test and fail only on the target under pre-emption.
-    pico_util::RingBuffer<Slot, Slots, pico_util::SpscCounter> slots_;
+    emb_util::RingBuffer<Slot, Slots, emb_util::SpscCounter> slots_;
     Sink* target_;
     Lock* lock_;
 

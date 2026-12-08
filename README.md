@@ -61,7 +61,7 @@ A `PICO_LOG_*` statement is a statement and not an expression. It expands to an
 ## Layout
 
 The source layout is in [docs/orientation.md](docs/orientation.md). The one
-dependency is [pico-util](https://github.com/jamesfxley/pico-util), the family's
+dependency is [emb-util](https://github.com/jamesfxley/emb-util), the family's
 base layer, whose `RingBuffer` holds `RingSink`'s slots.
 
 ## Building & tests

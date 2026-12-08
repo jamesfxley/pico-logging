@@ -53,14 +53,14 @@ house_cxx_declare_install_option(PICO_LOGGING)
 # When this project's targets are exported, the fetched dependency they link
 # must be in an export set too. This must come before the fetch below, or the
 # dependency is configured with its default first.
-pico_family_propagate_install(PICO_LOGGING PICO_UTIL)
+pico_family_propagate_install(PICO_LOGGING EMB_UTIL)
 
-# RingSink's storage is pico_util's RingBuffer and the allocation harness is its
+# RingSink's storage is emb_util's RingBuffer and the allocation harness is its
 # counter, so this is a PUBLIC link and a DEPENDENCIES entry in the package.
-pico_family_dependency(pico_util
-    REPOSITORY "https://github.com/jamesfxley/pico-util.git"
-    REVISION 27194947f8f85a0867742b20e263ea5b15170eaf)
-pico_family_make_available(pico_util)
+pico_family_dependency(emb_util
+    REPOSITORY "https://github.com/jamesfxley/emb-util.git"
+    REVISION 196bd9863c59d186e8c004070183df3ba548b642)
+pico_family_make_available(emb_util)
 
 add_subdirectory(src)
 
@@ -108,6 +108,6 @@ if(PICO_LOGGING_ENABLE_INSTALL)
         PACKAGE pico_logging VERSION ${PROJECT_VERSION}
         NAMESPACE pico_logging
         TARGETS ${PICO_LOGGING_EXPORT_TARGETS}
-        DEPENDS pico_util
+        DEPENDS emb_util
     )
 endif()

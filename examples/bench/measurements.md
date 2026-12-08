@@ -19,7 +19,7 @@ settle. This is the device run that settles it.
 Status: no run on 0.1.0 is recorded (FW-3). Until it is recorded, the second
 half of the claim is unverified for 0.1.0.
 
-A run records these conditions: date, the pico-logging and pico-util revisions,
+A run records these conditions: date, the pico-logging and emb-util revisions,
 the board and `clk_sys`, the Pico SDK version and C library type, the toolchain
 and newlib versions, the build type, the stdio routing, the sink (the default:
 nothing calls `set_sink`) and the rig, built as `README.md` says.
@@ -100,7 +100,7 @@ depth and the masked interval are unverified for 0.1.0.
 
 A run covers `Release`, `Debug` and `MinSizeRel`, each with stdio over USB and
 with stdio over USB and UART, and records the date, the pico-logging and
-pico-util revisions, the board and `clk_sys`, the Pico SDK version and C library
+emb-util revisions, the board and `clk_sys`, the Pico SDK version and C library
 type, and the toolchain. The rig is `examples/bench/cr4_ring_sink_costs.cpp`,
 built as `README.md` says for each build type and stdio routing. Its sinks are
 `RingSink<4, TimedCriticalSection>` over a counting sink, the lock the SDK

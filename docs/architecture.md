@@ -172,7 +172,7 @@ That `StderrSink` links an allocator is not in dispute. AR-2 is the narrower
 claim that the log path does not reach it, which depends on the SDK's default
 stdio buffering and not on the sink. A device run settles it, as
 [examples/bench/measurements.md](../examples/bench/measurements.md) describes;
-the run on 0.1.0 is pending (FW-3). The claim is re-measured, not assumed, if
+the run on 0.2.0 is recorded there. The claim is re-measured, not assumed, if
 the libc or its buffering changes.
 
 ## Line format

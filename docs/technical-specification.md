@@ -74,7 +74,7 @@ written for that setting.
      it, not as a symbol in a linked image.
   5. The AR-2 device run described in `examples/bench/measurements.md` counts
      `_malloc_r` across a burst through the default sink and must observe none.
-     That run is not recorded for 0.1.0 (FW-3), so this evidence is pending.
+     The run is recorded for 0.2.0.
      Every line in the burst formatted a timestamp, so this run is the only
      evidence covering the libc calls `format_timestamp` makes:
      `_tzset_unlocked_r` references `_malloc_r` and `free`, so the allocator is
@@ -131,8 +131,7 @@ written for that setting.
   Counting calls to `_malloc_r` across a burst through the default sink gives
   zero, against a deliberate allocation in the same run that the counter must
   observe. The run and its negative control are described in
-  `examples/bench/measurements.md`; the run is not recorded for 0.1.0 (FW-3), so
-  this half is pending for 0.1.0.
+  `examples/bench/measurements.md`, which records the run on 0.2.0.
 
   This property depends on the configuration and not on the sink. It holds for
   the stdio a Pico SDK consumer gets by default; a build whose `stderr` is fully
@@ -165,8 +164,9 @@ written for that setting.
   the path recurses, so the depth is a property of the build and not of the
   message. A `Sink` implementation shall not log from `write()`: that call is
   made from inside a log statement, and logging there recurses without bound.
-  The bound includes the libc calls the timestamp makes, so it is established by
-  measurement on device and not by static analysis of this library's own frames.
+  The bound includes the libc calls the timestamp makes, so it is checked by
+  measurement on device and not derived by static analysis of this library's
+  own frames.
 
   A consumer sizes its stacks from it, through `RingSink` or through
   `StderrSink` with stdio over USB CDC or UART. An interrupt handler that logs
@@ -174,8 +174,8 @@ written for that setting.
   exception frame on the main stack: 3.5 KiB and up to 104 bytes. That exceeds
   the Pico SDK's default `PICO_STACK_SIZE` of 2 KiB and fits, with about 400
   bytes to spare, within the 4 KiB of `SCRATCH_Y`, where the SDK places core 0's
-  stack. The bound is established by measurement on the RP2350, which is
-  pending for 0.1.0 (FW-3, `examples/bench/measurements.md`).
+  stack. The bound is checked by measurement on the RP2350, recorded for 0.2.0
+  in `examples/bench/measurements.md`.
 
 - **AR-6 — A board without an RP2350 fails at configure.** CR-1's atomics are
   lock-free only where the core has exclusive access, which ARMv6-M lacks, so
@@ -486,10 +486,10 @@ that test applies (`EN-02.5`).
 | AR-1 | `allocation_test` (`TheLogPathAllocatesNothing`, `TruncationAllocatesNothing`, `RingSinkQueuesAndDrainsWithoutAllocating`); the `symbols` gate tables `allocation (log probe)` and `heap (log probe objects)` in `pico.toml`; `lint` over `src/` and CTest `pico_logging_printf_rule_refuses_snprintf` and `pico_logging_debug_string_has_no_throw_path` | The counter reads zero across a burst covering every inserter branch and the escaping of a control byte and a backslash; the cross-compiled image defines no `_dtoa_r`/`_Balloc` and the probe's objects reach no allocator; no printf-family call appears in `src/`; the -Og probe objects reference no `__throw_out_of_range_fmt` |
 | AR-1 (footprint) | the `footprint` gate table `log probe` in `pico.toml` | The probe's static RAM (allocated sections excluding read-only load images at their LMA, heap and stack reservations) and flash (all `LOAD` sections) each stay inside their budget, so a formatting choice cannot add a step change to either while the allocation gates stay green |
 | AR-1 (gate integrity) | the `[[symbols]]` controls `allocation refuses its fixture` and `heap refuses its fixture` in `pico.toml` (`expect = "refused"`, over `tests/firmware/allocating_fixture.cpp` and `tests/firmware/heap_call_fixture.cpp`); `tests/varargs/printf_rule_control.py` (over `tests/varargs/varargs_call.cpp.in`); `allocation_test` (`TheCounterObservesAnAllocation`) | Each gate **fails**, naming its finding, on an input it must reject, and the host counter does observe an allocation, so a pass from any of them means something |
-| AR-2 | `examples/bench/ar2_heap_watermark.cpp`, run on device; the image inspection recorded with it | Counting calls to `_malloc_r` across a burst through the default sink gives zero, while a deliberate allocation in the same run is observed, so the zero is a measurement and not a dead counter; and the image links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`, re-derived with the commands the record carries. Procedure, and the image inspection's 0.1.0 result, in `examples/bench/measurements.md`; the device run on 0.1.0 is pending (FW-3) |
+| AR-2 | `examples/bench/ar2_heap_watermark.cpp`, run on device; the image inspection recorded with it | Counting calls to `_malloc_r` across a burst through the default sink gives zero, while a deliberate allocation in the same run is observed, so the zero is a measurement and not a dead counter; and the image links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`, re-derived with the commands the record carries. Procedure, and the image inspection's and the device run's 0.2.0 results, in `examples/bench/measurements.md` |
 | AR-3 | The compiler, at `src/logging/sinks.cpp` (`constinit const LogState LOG_STATE_STORAGE{}`); `logging_test` sink and level tests | Module state is constant-initialised, so it is reachable before any constructor has run and carries no guard variable. If that stopped holding, every build fails at that line, host and cross alike |
 | AR-4 | `ring_sink_test` (`AFullRingDropsWholeLinesAndCountsThem`, `IndicesWrapAndDrainedSlotsAreReused`) | Capacity is the template parameter and does not grow under load. That every buffer in the module is a fixed-extent array is review-only: no input can make a buffer grow, so what establishes it is reading the declarations |
-| AR-5 | `examples/bench/cr4_ring_sink_costs.cpp`, run on device; the record in `examples/bench/measurements.md` | The deepest of the measured statements (the first in the image, fixed and exponent floats, strings, and a message cut at capacity) reaches no more than 1,792 bytes below its caller in a `Release`, a `Debug` and a `MinSizeRel` build on the RP2350, through a `RingSink` and through the default `StderrSink` with the USB interrupt live, with stdio over USB alone and over USB and UART, while a 512-byte control frame in the same run is observed at 512 or more, so the depth is a measurement and not an unpainted stack; the run on 0.1.0 is pending (FW-3). That a consumer's sink does not log is review-only: the sink is outside this tree |
+| AR-5 | `examples/bench/cr4_ring_sink_costs.cpp`, run on device; the record in `examples/bench/measurements.md` | The deepest of the measured statements (the first in the image, fixed and exponent floats, strings, and a message cut at capacity) reaches no more than 1,792 bytes below its caller in a `Release`, a `Debug` and a `MinSizeRel` build on the RP2350, through a `RingSink` and through the default `StderrSink` with the USB interrupt live, with stdio over USB alone and over USB and UART, while a 512-byte control frame in the same run is observed at 512 or more, so the depth is a measurement and not an unpainted stack; the 0.2.0 run is recorded there. That a consumer's sink does not log is review-only: the sink is outside this tree |
 | AR-6 | the consumer case `pico-w-refused` in `house.toml`, built by the `consumer` gate over `tests/consumer-board/` | A consumer adding the library on `pico_w` fails at configure, saying `PICO_LOGGING needs PICO_PLATFORM rp2350` |
 | FR-1 | `logging_test` (`LogLineWritesWhenEnabled`, `HeaderStartsWithFormattedTimestamp`, `LabelAndColorMatchLevels`, `ControlCharactersInTextAreEscaped`, `TheCutNeverSplitsAnEscape`, `TheCutNeverSplitsAdjacentEscapes`) | One statement produces one newline-terminated line carrying a complete timestamp, the level label, and `<file>:<line>: ` immediately before the message; a newline, carriage return, tab, escape or delete byte in text streamed as a `string_view`, a `const char*`, a literal or a `char` renders as its escape, a backslash doubles, a UTF-8 sequence passes through unchanged, and the line's only newline is its last byte; a line cut at capacity keeps an escape whole or drops it whole, at every position the cut can reach |
 | FR-2 | `logging_test` (`EachLineIsExactlyOneWriteAndOneFlush`) | Exactly one `write()` and one `flush()` per statement, the write carrying the whole line |

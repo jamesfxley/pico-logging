@@ -28,7 +28,7 @@ the one compiled module, `pico_logging::logging`. A consumer's test suite adds
 include(FetchContent)
 FetchContent_Declare(pico_logging
     GIT_REPOSITORY https://github.com/jamesfxley/pico-logging.git
-    GIT_TAG v0.1.0)  # pin the release you build against
+    GIT_TAG v0.2.0)  # pin the release you build against
 FetchContent_MakeAvailable(pico_logging)
 
 target_link_libraries(app PRIVATE pico_logging::core)

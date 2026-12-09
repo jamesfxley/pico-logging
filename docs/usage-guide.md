@@ -230,8 +230,8 @@ a different major fails at compile time and not at the first changed interface:
 <!-- example: guide_version -->
 ```cpp
 static_assert(pico_logging::VERSION_MAJOR == 0 &&
-                  pico_logging::VERSION_MINOR == 1,
-              "written against pico_logging 0.1.x");
+                  pico_logging::VERSION_MINOR == 2,
+              "written against pico_logging 0.2.x");
 ```
 
 The literal states what the consumer depends on.

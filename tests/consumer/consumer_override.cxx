@@ -11,7 +11,7 @@ static_assert(PICO_LOGGING_EFFECTIVE_LEVEL == 1,
               "package's configured ceiling");
 
 int main() {
-    return pico_logging::VERSION_MAJOR == 0 && pico_logging::VERSION_MINOR == 1
+    return pico_logging::VERSION_MAJOR == 0 && pico_logging::VERSION_MINOR == 2
                ? 0
                : 1;
 }

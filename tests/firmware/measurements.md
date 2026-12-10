@@ -16,9 +16,9 @@ all of it. It is the image the footprint gate measures.
 
 | Condition | Value |
 |---|---|
-| Date | 2026-10-29 |
-| pico-logging | 0.1.0, the tree of the commit that adds this record |
-| pico-util | 0.1.0 at `604e9fc2`, fetched through the pinned dependency |
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
 | Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`, newlib 4.6.0.20260123) |
 | Pico SDK | 2.3.0, configured only; the probe links no SDK library |
 | Target | `PICO_BOARD=pico2_w`: `cortex-m33`, thumb, `v8-m.main+fp/softfp` |

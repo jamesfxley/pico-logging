@@ -16,9 +16,6 @@ stdio the log path does not reach it (AR-2). That second half turns on the
 stream's buffering mode, which the specification does not let newlib's sources
 settle. This is the device run that settles it.
 
-Status: no run on 0.1.0 is recorded (FW-3). Until it is recorded, the second
-half of the claim is unverified for 0.1.0.
-
 A run records these conditions: date, the pico-logging and emb-util revisions,
 the board and `clk_sys`, the Pico SDK version and C library type, the toolchain
 and newlib versions, the build type, the stdio routing, the sink (the default:
@@ -41,6 +38,34 @@ A result is a property of its configuration, not of `StderrSink` in the
 abstract. A build whose `stderr` is fully buffered would allocate a buffer on
 first write.
 
+## The AR-2 device run
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library and bench sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
+| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz |
+| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Build type | `Release` |
+| Stdio | USB alone |
+| Sink | the default `StderrSink` |
+| Image | `ar2_heap_watermark.uf2`, built as `README.md` says |
+
+The first report captured whole (`BUFSIZ=1024`, burst of 500, control
+`malloc(1024)`):
+
+| Sample since baseline | `_malloc_r` calls | Bytes | `uordblks` | Break |
+|---|---|---|---|---|
+| Baseline, before any log | 0 | 0 | 1100 | `0x20004000` |
+| After one `StderrSink` line | 0 | 0 | 1100 | `0x20004000` |
+| After the burst | 0 | 0 | 1100 | `0x20004000` |
+| After the control `malloc` | 1 | 1024 | 2132 | `0x20005000` |
+
+Result: the log path through `StderrSink` reached `_malloc_r` 0 times across
+501 lines, and the control moved every column, so the zero is a measurement.
+
 ## The image inspection
 
 The first half of the claim is that linking `StderrSink` links newlib stdio, and
@@ -55,9 +80,9 @@ call `printf` and cannot separate the two.
 
 | Condition | Value |
 |---|---|
-| Date | 2026-10-29 |
-| pico-logging | 0.1.0, the tree of the commit that adds this record |
-| pico-util | 0.1.0 at `604e9fc2`, fetched through the pinned dependency |
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
 | Pico SDK | 2.3.0 |
 | Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`, newlib 4.6.0.20260123) |
 | Build type | `Release`, `PICO_BOARD=pico2_w` |
@@ -95,9 +120,6 @@ an image from, and both include code this library does not own (newlib's time
 calls, the SDK's `critical_section`), so they are measured on the board and not
 read off this library's own frames.
 
-Status: no run on 0.1.0 is recorded (FW-3). Until it is recorded, the stack
-depth and the masked interval are unverified for 0.1.0.
-
 A run covers `Release`, `Debug` and `MinSizeRel`, each with stdio over USB and
 with stdio over USB and UART, and records the date, the pico-logging and
 emb-util revisions, the board and `clk_sys`, the Pico SDK version and C library
@@ -131,6 +153,43 @@ that excursion (AR-5). Stdio over RTT or semihosting is not covered.
 The rig counts one dropped line in each run: the five `RingSink` statements run
 with interrupts masked and nothing draining, into a four-slot ring.
 
+## The AR-5 and CR-4 device run
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library and bench sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
+| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz, USB host attached |
+| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Image | `cr4_ring_sink_costs.uf2`, one configure per build type and stdio routing, built as `README.md` says |
+
+Each row is the first report captured whole from its image; the microseconds
+are as the rig prints them, rounded down. Every run counted 513,344 bytes
+forwarded and the one dropped line described above.
+
+| Build type | Stdio | Control frame (bytes) | Deepest, `RingSink` (bytes) | Deepest, `StderrSink` (bytes) | Control hold (cycles, µs) | Longest line, worst of 1,000 (cycles, µs) |
+|---|---|---|---|---|---|---|
+| `Release` | USB | 512 | 1436 | 1436 | 1916, 12 | 1089, 7 |
+| `Release` | USB and UART | 512 | 1436 | 1436 | 1836, 12 | 1088, 7 |
+| `Debug` | USB | 532 | 1372 | 1372 | 1988, 13 | 1187, 7 |
+| `Debug` | USB and UART | 532 | 1372 | 1372 | 2048, 13 | 1634, 10 |
+| `MinSizeRel` | USB | 520 | 1444 | 1444 | 1833, 12 | 1294, 8 |
+| `MinSizeRel` | USB and UART | 520 | 1444 | 1444 | 1801, 12 | 828, 5 |
+
+The deepest statement in every build was the `string_view` with a `bool` and a
+`char`, or in `MinSizeRel` equally the message cut at capacity. Through
+`StderrSink` each statement reached the same depth as through `RingSink` in all
+six runs, so no USB excursion went deeper than the statement in these runs; an
+excursion can still occur in another run.
+
+Result: the deepest statement reached 1,444 bytes below its caller, within
+AR-5's 1,792, and the control frame was observed at 512 or more in every run.
+`RingSink::write` held the lock with interrupts masked for at most 1,634 cycles
+(10.9 µs at 150 MHz) for a 513-byte line, and the 10 µs control was
+observed in every run.
+
 ---
 
 # CR-5: does the timestamp path take a lock?
@@ -151,11 +210,11 @@ where a device run answers for one board and one SDK.
 
 | Condition | Value |
 |---|---|
-| Date | 2026-10-29 |
+| Date | 2026-12-09 |
 | Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
 | Pico SDK | 2.3.0 |
 | Multilib | `thumb/v8-m.main+fp/softfp` (RP2350) |
-| Linked image | `build-device/cr4_ring_sink_costs.elf`, `Release`, at the 0.1.0 tree of the commit that adds this record, with pico-util 0.1.0 at `604e9fc2` |
+| Linked image | `build-device/cr4_ring_sink_costs.elf`, `Release`, stdio over USB, the image of the AR-5 and CR-4 device run above, with emb-util 0.2.0 at `196bd986` |
 
 The archive steps inspect the toolchain's own `libg.a` and do not depend on a
 build type. The linked-image steps inspect the CR-4 rig above, which is the

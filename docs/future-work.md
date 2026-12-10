@@ -73,34 +73,7 @@ changes.
 
 pico-logging.
 
-## FW-3 — 0.1.0 device measurements are not recorded
+## FW-3 — Built
 
-### What is absent
-
-The device run on 0.1.0 that settles the second half of AR-2 (the log path
-through `StderrSink` does not reach the allocator), AR-5's stack depth and
-CR-4's masked interval. `examples/bench/measurements.md` records no run on 0.1.0,
-so these three are unverified for 0.1.0.
-
-### Why it is not built
-
-The run needs a device session, and none has been held for 0.1.0. AR-2's second
-half is settled only by measurement on device, which the specification does not
-allow newlib's sources to replace, and AR-5 and CR-4 include code this library
-does not own.
-
-### What would have to be true to build it
-
-A device session on an RP2350 board in which the AR-2 rig runs in its one
-configuration, stdio over USB, and the AR-5 and CR-4 rig runs for `Release`,
-`Debug` and `MinSizeRel` with stdio over USB and over USB and UART. Each
-result is recorded in `examples/bench/measurements.md` with its conditions.
-The statements that mark these results pending then say what was measured.
-
-### Version cost
-
-Not breaking under `EN-06.1`: it adds a run record and changes no interface.
-
-### Affected repositories
-
-pico-logging.
+The 0.2.0 device runs for AR-2, AR-5 and CR-4 are recorded in
+`examples/bench/measurements.md`.

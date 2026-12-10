@@ -13,7 +13,7 @@
 #include "pico_logging/testing/capture_sink.hpp"
 
 static_assert(pico_logging::VERSION_MAJOR == 0 &&
-              pico_logging::VERSION_MINOR == 1);
+              pico_logging::VERSION_MINOR == 2);
 
 // The default configuration adds no ceiling, so the header's (4, DBG) applies.
 static_assert(PICO_LOGGING_EFFECTIVE_LEVEL == 4,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 
 # A standalone CMake project, deliberately: the top-level build never adds this

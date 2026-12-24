@@ -9,12 +9,12 @@
 // NOLINTBEGIN(misc-include-cleaner)
 #include "pico_logging/pico_logging.hpp"
 
-#include <gtest/gtest.h>
-
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <type_traits>
+
+#include <gtest/gtest.h>
 
 namespace {
 

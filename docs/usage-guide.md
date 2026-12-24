@@ -20,7 +20,7 @@ setup already reaches the console:
 
 <!-- example: firmware/guide_bring_up -->
 ```cpp
-#include <pico_logging/logging/logging.hpp>
+#include "pico_logging/logging/logging.hpp"
 
 #include "pico/stdlib.h"
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 
 # The declared consumer case "pico-w-refused" (house.toml): a consumer that adds

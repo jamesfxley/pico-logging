@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 project(pico_logging_consumer_level LANGUAGES CXX)
 
@@ -9,6 +10,7 @@ project(pico_logging_consumer_level LANGUAGES CXX)
 #
 # Like tests/consumer, it compiles only against an installed package, so the
 # root .lintignore keeps it out of the repo-wide clang-tidy sweep.
+include(house_consumer)
 find_package(pico_logging REQUIRED)
 
 add_executable(consumer_smoke level_smoke.cxx)
@@ -18,3 +20,4 @@ target_link_libraries(consumer_smoke PRIVATE
     pico_logging::testing
 )
 target_compile_features(consumer_smoke PRIVATE cxx_std_20)
+house_cxx_strict_consumer(consumer_smoke)

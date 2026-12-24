@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Installing a sink, with the sink the guide assumes the reader has written.
-#include <pico_logging/logging/logging.hpp>
-#include <pico_logging/logging/sinks.hpp>
 #include <string_view>
+
+#include "pico_logging/logging/logging.hpp"
+#include "pico_logging/logging/sinks.hpp"
 
 namespace doc_examples {
 struct UartSink : pico_logging::Sink {

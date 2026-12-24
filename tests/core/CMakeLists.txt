@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Built against the umbrella header alone, at the default level, so it stays a
 # check on the public surface and not on a particular filter setting.
 house_cxx_add_module_test(pico_logging core

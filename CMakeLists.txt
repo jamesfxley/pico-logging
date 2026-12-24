@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 
 # Requires an RP2350: ARMv6-M lacks the exclusive access lock-free atomics need
@@ -59,7 +60,7 @@ pico_family_propagate_install(PICO_LOGGING EMB_UTIL)
 # counter, so this is a PUBLIC link and a DEPENDENCIES entry in the package.
 pico_family_dependency(emb_util
     REPOSITORY "https://github.com/jamesfxley/emb-util.git"
-    REVISION 196bd9863c59d186e8c004070183df3ba548b642)
+    REVISION b950047e8ec6e2a2aebb04c59d82ff333abc47f6)
 pico_family_make_available(emb_util)
 
 add_subdirectory(src)

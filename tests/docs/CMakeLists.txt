@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The C++ examples in the README and the usage guide, compiled from those
 # documents. Each harness here supplies only what its example leaves out; the
 # example itself is read out of the document at configure time, so an API change

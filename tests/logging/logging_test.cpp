@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "pico_logging/logging/logging.hpp"
 
-#include <gtest/gtest.h>
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +8,8 @@
 #include <regex>
 #include <string>
 #include <string_view>
+
+#include <gtest/gtest.h>
 
 #include "pico_logging/logging/sinks.hpp"
 #include "pico_logging/testing/capture_sink.hpp"

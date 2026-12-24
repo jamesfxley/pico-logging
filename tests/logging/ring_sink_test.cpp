@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "pico_logging/logging/ring_sink.hpp"
 
-#include <gtest/gtest.h>
-
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +10,8 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include <gtest/gtest.h>
 
 #include "pico_logging/testing/capture_sink.hpp"
 

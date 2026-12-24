@@ -36,7 +36,7 @@ target_link_libraries(app PRIVATE pico_logging::core)
 
 <!-- example: readme_quick_start -->
 ```cpp
-#include <pico_logging/logging/logging.hpp>
+#include "pico_logging/logging/logging.hpp"
 
 int main() {
     PICO_LOG_INFO << "Pico boot complete, attempt " << 3;
@@ -82,7 +82,7 @@ Standalone device measurements live in
 [examples/bench/](examples/bench/README.md).
 
 ```bash
-python3 dev.py check    # every gate; a change is done when this is green
+python3 dev.py check    # every offline gate; a change is done when this is green
 python3 dev.py build    # clean build and test of every enabled tree
 ```
 

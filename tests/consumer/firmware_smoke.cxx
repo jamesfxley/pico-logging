@@ -9,6 +9,13 @@
 #include "pico/stdlib.h"
 #include "pico_logging/pico_logging.hpp"
 
+static_assert(pico_logging::VERSION_MAJOR == PICO_LOGGING_FOUND_VERSION_MAJOR &&
+                  pico_logging::VERSION_MINOR ==
+                      PICO_LOGGING_FOUND_VERSION_MINOR &&
+                  pico_logging::VERSION_PATCH ==
+                      PICO_LOGGING_FOUND_VERSION_PATCH,
+              "the installed headers are not of the package's version");
+
 namespace {
 
 class CountingSink final : public pico_logging::Sink {

@@ -4,12 +4,12 @@
 // there is a 128-bit integer an integral type; under strict C++20 it takes the
 // placeholder without reaching the integer path.
 // FR-3
-#include <gtest/gtest.h>
-
 #include <cstddef>
 #include <limits>
 #include <string>
 #include <type_traits>
+
+#include <gtest/gtest.h>
 
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/sinks.hpp"

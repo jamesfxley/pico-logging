@@ -3,10 +3,10 @@
 // nothing pins drifts from the seam it stands in for.
 #include "pico_logging/testing/capture_sink.hpp"
 
-#include <gtest/gtest.h>
-
 #include <string>
 #include <string_view>
+
+#include <gtest/gtest.h>
 
 #include "pico_logging/logging/sinks.hpp"
 

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The hand-rolled float formatter, at every edge of its domain (FR-5).
 
-#include <gtest/gtest.h>
-
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -13,6 +11,8 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+
+#include <gtest/gtest.h>
 
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/testing/capture_sink.hpp"

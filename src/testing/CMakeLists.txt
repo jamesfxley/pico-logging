@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Test support that ships: its consumers are the sibling repositories' test
 # trees.
 #

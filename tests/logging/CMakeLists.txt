@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Links pico_logging::logging, the module it mirrors, and not the umbrella: the
 # test tree mirrors src/, so a test's path shows what it covers. The module
 # carries the umbrella's include directory as well as its own, so nothing here
@@ -120,24 +121,16 @@ add_test(NAME pico_logging_level_ceiling_check_refuses
             ${PROJECT_SOURCE_DIR}/src)
 
 # A fast-math build logs text and integers but fails to compile where it logs a
-# float (FR-5). The probe compiles as written in every build; the PROBE=1 copy
-# is built only by its test, which passes only on the compile failure's own
-# diagnostic.
+# float (FR-5). The probe compiles as written in every build, and the refusal
+# test builds it with PROBE=1, which adds the float.
 add_library(pico_logging_fast_math_probe OBJECT fast_math_probe.cpp)
 target_link_libraries(pico_logging_fast_math_probe
     PRIVATE pico_logging_strict pico_logging::logging)
 target_compile_options(pico_logging_fast_math_probe PRIVATE -ffast-math)
-add_library(pico_logging_refuses_fast_math_float OBJECT EXCLUDE_FROM_ALL
-    fast_math_probe.cpp)
-target_link_libraries(pico_logging_refuses_fast_math_float
-    PRIVATE pico_logging_strict pico_logging::logging)
-target_compile_options(pico_logging_refuses_fast_math_float PRIVATE -ffast-math)
-target_compile_definitions(pico_logging_refuses_fast_math_float PRIVATE PROBE=1)
-add_test(NAME pico_logging_refuses_fast_math_float
-    COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
-            -DTARGET=pico_logging_refuses_fast_math_float
-            "-DEXPECT=needs IEEE floating-point semantics"
-            -P ${PROJECT_SOURCE_DIR}/tests/expect_refusal.cmake)
+house_cxx_add_refusal_test(pico_logging_refuses_fast_math_float
+    PACKAGE pico_logging SOURCE fast_math_probe.cpp DEFINITIONS PROBE=1
+    OPTIONS -ffast-math LIBRARIES pico_logging::logging
+    EXPECT "needs IEEE floating-point semantics")
 
 # One probe per flag that makes a float log statement fail to compile, so
 # dropping a macro from the check fails its own case (FR-5). Fast math names
@@ -147,16 +140,10 @@ add_test(NAME pico_logging_refuses_fast_math_float
 # appears without __NO_SIGNED_ZEROS__ and has no case of its own;
 # -funsafe-math-optimizations, which sets both, stands for it.
 function(pico_logging_float_refusal NAME FLAG)
-    add_library(${NAME} OBJECT EXCLUDE_FROM_ALL fast_math_probe.cpp)
-    target_link_libraries(${NAME}
-        PRIVATE pico_logging_strict pico_logging::logging)
-    target_compile_options(${NAME} PRIVATE ${FLAG})
-    target_compile_definitions(${NAME} PRIVATE PROBE=1)
-    add_test(NAME ${NAME}
-        COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
-                -DTARGET=${NAME}
-                "-DEXPECT=needs IEEE floating-point semantics"
-                -P ${PROJECT_SOURCE_DIR}/tests/expect_refusal.cmake)
+    house_cxx_add_refusal_test(${NAME}
+        PACKAGE pico_logging SOURCE fast_math_probe.cpp DEFINITIONS PROBE=1
+        OPTIONS ${FLAG} LIBRARIES pico_logging::logging
+        EXPECT "needs IEEE floating-point semantics")
 endfunction()
 pico_logging_float_refusal(pico_logging_refuses_finite_math_float
     -ffinite-math-only)

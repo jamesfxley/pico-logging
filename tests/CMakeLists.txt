@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The test tree mirrors src/, so src/ is exactly the shippable surface: an
 # install, footprint, lint or coverage rule over it needs no test exclusion.
 # There is one directory per module, added after src/ so every

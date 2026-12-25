@@ -3,10 +3,10 @@
 // each behaves as it was compiled.
 // OR-2
 
-#include <gtest/gtest.h>
-
 #include <string>
 #include <string_view>
+
+#include <gtest/gtest.h>
 
 #include "level_units.hpp"
 #include "pico_logging/logging/logging.hpp"

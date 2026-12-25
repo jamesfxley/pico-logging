@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 
 # A firmware configure names an SDK. The SDK is imported before project() so
@@ -27,6 +28,11 @@ endif()
 # entry in the compile database and the clang-tidy sweep must skip it. The root
 # .lintignore does that; the .cxx extension does not, since the lint gate
 # enumerates .cxx alongside .cpp and .cc.
+#
+# house_cxx_strict_consumer comes from House's modules, which the consumer gate
+# adds to CMAKE_MODULE_PATH. A configuration by hand passes
+# -DCMAKE_MODULE_PATH=<checkout>/infra/house/cxx/cmake.
+include(house_consumer)
 find_package(pico_logging REQUIRED)
 
 add_executable(consumer_smoke ${PICO_LOGGING_CONSUMER_SOURCE})
@@ -47,13 +53,25 @@ endif()
 
 target_compile_features(consumer_smoke PRIVATE cxx_std_20)
 
-# A target overriding the configured ceiling (OR-2, OR-4). It builds with
-# -Werror because a second definition of the same macro is a warning, and the
+# The source asserts that the installed headers carry the version of the package
+# that was found.
+target_compile_definitions(consumer_smoke PRIVATE
+    PICO_LOGGING_FOUND_VERSION_MAJOR=${pico_logging_VERSION_MAJOR}
+    PICO_LOGGING_FOUND_VERSION_MINOR=${pico_logging_VERSION_MINOR}
+    PICO_LOGGING_FOUND_VERSION_PATCH=${pico_logging_VERSION_PATCH}
+)
+
+# Warnings fail here, in installed headers too, because .lintignore excludes
+# these units from clang-tidy.
+house_cxx_strict_consumer(consumer_smoke)
+
+# A target overriding the configured ceiling (OR-2, OR-4). It builds as a strict
+# consumer because a second definition of the same macro is a warning, and the
 # override has to win without one. Objects only: the proof is the static_assert
 # at compile time, and a firmware executable would need the SDK's runtime to
 # link.
 add_library(consumer_override OBJECT consumer_override.cxx)
 target_link_libraries(consumer_override PRIVATE pico_logging::core)
 target_compile_definitions(consumer_override PRIVATE LOGGING_GLOBAL_LEVEL=1)
-target_compile_options(consumer_override PRIVATE -Werror)
 target_compile_features(consumer_override PRIVATE cxx_std_20)
+house_cxx_strict_consumer(consumer_override)

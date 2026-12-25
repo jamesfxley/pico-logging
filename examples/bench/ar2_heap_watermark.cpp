@@ -6,19 +6,16 @@
 // Nothing is printed until all four are captured: printing uses stdout, and a
 // buffer allocated for it would land mid-measurement.
 
-#include <unistd.h>
-
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+
+#include <unistd.h>
+
 // newlib declares the malloc family _NOTHROW in <stdlib.h> and not in
 // <malloc.h>. Clang models that as an exception specification and rejects the
-// redeclaration, so <stdlib.h> must be seen first.
-//
-// The preprocessor guard below is what keeps it that way: clang-format's
-// include regrouping sorts the C header above the C++ one and a blank line
-// does not survive it, but it does not sort across a directive.
+// redeclaration, so <cstdlib>, which includes <stdlib.h>, comes first.
 #include <cstdlib>
 
 #if defined(__has_include)

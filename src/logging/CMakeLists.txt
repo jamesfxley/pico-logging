@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # One module, not two. sinks.hpp is the base and logging.hpp includes it, but
 # sinks.cpp implements StderrSink in terms of logging.hpp, so splitting the
 # interface from the statement stream would make each target need the other.

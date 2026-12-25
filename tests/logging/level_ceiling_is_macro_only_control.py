@@ -8,6 +8,10 @@ with status 1 and a finding. The tree itself must be accepted. A check that
 stopped looking fails here and does not pass everything.
 
     level_ceiling_is_macro_only_control.py <repository>/src
+
+Exit status: 0 when every form is refused and the tree is accepted, 1 when one
+is not, 2 when the check was not exercised: it does not finish, or the sources
+cannot be read.
 """
 
 import shutil
@@ -19,6 +23,7 @@ from pathlib import Path
 CHECK = Path(__file__).with_name("level_ceiling_is_macro_only.py")
 HEADER = "logging/include/pico_logging/logging/logging.hpp"
 EXTRA = "logging/include/pico_logging/logging/extra.h"
+TIMEOUT_S = 120
 
 
 def source(*lines):
@@ -124,8 +129,9 @@ def run_check(directory):
     return subprocess.run(
         [sys.executable, "-I", str(CHECK), str(directory)],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
+        timeout=TIMEOUT_S,
     )
 
 
@@ -144,19 +150,15 @@ def refused(source, work, file, text):
     return None
 
 
-def main(argv):
-    """Run every case against the tree named by argv[0]; return the status."""
-    if len(argv) != 1:
-        print(
-            "usage: level_ceiling_is_macro_only_control.py <src dir>",
-            file=sys.stderr,
-        )
-        return 2
-    source = Path(argv[0])
+def exercise(source):
+    """Run every case against a copy of the sources; return the exit status."""
     accepted = run_check(source)
     if accepted.returncode:
-        print(f"error: the check refused the tree: {accepted.stderr}", file=sys.stderr)
-        return 1
+        print(
+            f"error: the check did not accept the tree: {accepted.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 1 if accepted.returncode == 1 else 2
     failed = False
     with tempfile.TemporaryDirectory() as temporary:
         for name, file, text in CASES:
@@ -171,6 +173,21 @@ def main(argv):
         return 1
     print("the check refused every form and accepted the tree")
     return 0
+
+
+def main(argv):
+    """Exercise the check on the tree named by argv[0]; return the exit status."""
+    if len(argv) != 1:
+        print(
+            "usage: level_ceiling_is_macro_only_control.py <src dir>",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        return exercise(Path(argv[0]))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"error: the check was not exercised: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

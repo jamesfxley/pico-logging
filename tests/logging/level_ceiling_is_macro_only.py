@@ -18,7 +18,7 @@ the ceiling.
     level_ceiling_is_macro_only.py <repository>/src
 
 Exit status: 0 when the tree holds, 1 when the ceiling reaches code, 2 when the
-sources could not be listed.
+sources could not be listed or read.
 """
 
 import re
@@ -176,11 +176,11 @@ def main(argv):
         return 2
     try:
         paths = sources_under(argv[0])
-    except SourcesError as error:
+        names = ceiling_names(definitions(paths))
+        offending = reaches_code(paths, names)
+    except (SourcesError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    names = ceiling_names(definitions(paths))
-    offending = reaches_code(paths, names)
     if offending:
         print(
             "error: the compile-time ceiling reaches code outside a macro:",

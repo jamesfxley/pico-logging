@@ -7,8 +7,6 @@
 // replaced functions are emb_util::testing's, which replace every form, so no
 // block crosses allocators.
 
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -17,6 +15,8 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+
+#include <gtest/gtest.h>
 
 #include "emb_util/testing/allocation_counter.hpp"
 #include "pico_logging/logging/logging.hpp"

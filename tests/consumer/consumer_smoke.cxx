@@ -12,8 +12,12 @@
 #include "pico_logging/pico_logging.hpp"
 #include "pico_logging/testing/capture_sink.hpp"
 
-static_assert(pico_logging::VERSION_MAJOR == 0 &&
-              pico_logging::VERSION_MINOR == 2);
+static_assert(pico_logging::VERSION_MAJOR == PICO_LOGGING_FOUND_VERSION_MAJOR &&
+                  pico_logging::VERSION_MINOR ==
+                      PICO_LOGGING_FOUND_VERSION_MINOR &&
+                  pico_logging::VERSION_PATCH ==
+                      PICO_LOGGING_FOUND_VERSION_PATCH,
+              "the installed headers are not of the package's version");
 
 // The default configuration adds no ceiling, so the header's (4, DBG) applies.
 static_assert(PICO_LOGGING_EFFECTIVE_LEVEL == 4,

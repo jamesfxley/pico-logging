@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Cross-compiled probes: the log path must not reach an allocating formatter on
 # a real image, and the gate that says so must be seen to reject a violation
 # (AR-1).

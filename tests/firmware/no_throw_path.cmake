@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # A no-exceptions log statement must not reach a throwing substring path (AR-1).
 file(GLOB_RECURSE objects "${OBJECT_ROOT}/*.o" "${OBJECT_ROOT}/*.obj")
 if(NOT objects)

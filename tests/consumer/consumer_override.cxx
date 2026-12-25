@@ -2,7 +2,7 @@
 // One target of a consumer overrides the ceiling the package was configured
 // with. The package's value is the default for every target that says nothing,
 // and this target's own LOGGING_GLOBAL_LEVEL wins without a redefinition, which
-// this target's -Werror would reject.
+// this target's strict warnings would reject.
 // OR-2, OR-4
 #include "pico_logging/pico_logging.hpp"
 
@@ -10,8 +10,4 @@ static_assert(PICO_LOGGING_EFFECTIVE_LEVEL == 1,
               "a target's own LOGGING_GLOBAL_LEVEL did not override the "
               "package's configured ceiling");
 
-int main() {
-    return pico_logging::VERSION_MAJOR == 0 && pico_logging::VERSION_MINOR == 2
-               ? 0
-               : 1;
-}
+int main() { return PICO_LOG_ENABLED_ERR ? 0 : 1; }

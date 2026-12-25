@@ -26,7 +26,7 @@ namespace {
 
 // A sink that touches no stdio, so the probe sees the formatting path and not
 // newlib's buffering behind fwrite.
-class NullSink final : public pico_logging::Sink {
+class NullSink final : public pico_logging::ISink {
    public:
     void write(std::string_view text) override { consumed_ += text.size(); }
 

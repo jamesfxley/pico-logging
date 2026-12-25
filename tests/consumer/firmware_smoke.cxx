@@ -18,7 +18,7 @@ static_assert(pico_logging::VERSION_MAJOR == PICO_LOGGING_FOUND_VERSION_MAJOR &&
 
 namespace {
 
-class CountingSink final : public pico_logging::Sink {
+class CountingSink final : public pico_logging::ISink {
    public:
     void write(std::string_view text) override { written_ += text.size(); }
 

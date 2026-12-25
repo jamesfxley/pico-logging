@@ -1,7 +1,7 @@
 # Using pico-logging
 
 The [README](../README.md) covers the surface: the five macros, the two filters
-and the `Sink` interface. This guide covers bringing the library up in a real
+and the `ISink` interface. This guide covers bringing the library up in a real
 image, and the behaviour that most often surprises a consumer.
 
 ## Bringing it up in firmware
@@ -62,13 +62,18 @@ Guard those:
 
 <!-- example: guide_debug_guard -->
 ```cpp
-if (PICO_LOG_ENABLED_DBG) {
+if (PICO_LOG_ENABLED_DEBUG) {
     PICO_LOG_DEBUG << expensive_summary();
 }
 ```
 
 As a rule of thumb, set the ceiling to the most verbose level the image should
 ever be able to emit, and use the runtime level to move within it.
+
+The enumerators for errors and debugging are `Level::ERR` and `Level::DBG`,
+because SDK headers and build flags define `ERROR` and `DEBUG` as macros. The
+statement and guard macros spell the names out: `PICO_LOG_ERROR` with
+`PICO_LOG_ENABLED_ERROR`, `PICO_LOG_DEBUG` with `PICO_LOG_ENABLED_DEBUG`.
 
 ## The ceiling per translation unit
 
@@ -184,7 +189,7 @@ context that logs, so its lock has to exclude each of them from every other. A
 lock whose holder an interrupt handler can pre-empt, such as a mutex that does
 not mask interrupts, deadlocks the handler. The lock is held across one line's
 copy into its slot and nothing else, so interrupts stay masked for at most the
-time it takes to copy `LOG_LINE_SIZE` bytes. `examples/bench/measurements.md`
+time it takes to copy `LOG_LINE_SIZE` bytes. `examples/bench/run-record.md`
 describes the run that measures it on an RP2350.
 
 Call `drain()` from one context only, normally the main loop. It does not take
@@ -215,7 +220,7 @@ header, timestamp included, is assembled before the sink is called, so the clock
 read, `localtime_r` and `strftime` still run in your handler. The last two call
 newlib's `__tz_lock`, which is an empty function unless a port retargets
 newlib's locks. In an image that does, typically a FreeRTOS build, it is a real
-lock and the deadlock above is back (CR-5). `examples/bench/measurements.md`
+lock and the deadlock above is back (CR-5). `examples/bench/run-record.md`
 carries the commands to check your own toolchain and SDK.
 
 ## Version constants
@@ -224,8 +229,9 @@ carries the commands to check your own toolchain and SDK.
 version of the headers you compiled against. They equal the version the build
 system declares: the library's own `static_assert` in `sinks.cpp` and its
 `tests/core` suite hold the two together, so a consumer does not need to. Check
-them against the major your code was written for, so that a build that resolves
-a different major fails at compile time and not at the first changed interface:
+them against the major version, and below 1.0 the minor version, that your code
+was written for. A build that resolves another then fails at compile time and
+not at the first changed interface:
 
 <!-- example: guide_version -->
 ```cpp

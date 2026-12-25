@@ -60,7 +60,7 @@ def exercise(root):
     tool = find_tool(root)
     if tool is None:
         return fail("error: no clang-tidy on PATH; the rule was not exercised", 2)
-    fixture = root / "tests/varargs/varargs_call.cpp.in"
+    fixture = root / "tests/logging/varargs_call.cpp.in"
     expected = f"varargs_call.cpp:{line_of(fixture, 'std::snprintf')}:"
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)

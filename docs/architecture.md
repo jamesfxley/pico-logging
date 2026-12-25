@@ -15,10 +15,12 @@ any call is made.
 
 | File | Holds |
 |---|---|
-| `logging.hpp` | The `PICO_LOG_*` macros, `Level`, `LogLine` and its insertion operators, numeric dispatch and float formatting, the level controls |
-| `sinks.hpp` | The `Sink` interface and `StderrSink` |
+| `logging.hpp` | The `PICO_LOG_*` macros, `Level`, `LogLine` and its insertion operators, numeric dispatch, the level controls |
+| `limits.hpp` | The sizes and the domain of the timestamp and number formatting |
+| `sinks.hpp` | The `ISink` interface and `StderrSink` |
 | `ring_sink.hpp` | `RingSink`, the IRQ-safe queue |
-| `pico_logging.hpp` | Umbrella header and the advertised version constants |
+| `detail/` | Internal to the module: the float formatter, the timestamp formatter and the view of a `char` array. Installed, because `logging.hpp` includes them; not public API |
+| `pico_logging.hpp` | Umbrella header, which `pico_logging::core` alone installs, and the advertised version constants |
 | `src/logging/sinks.cpp` | The only compiled TU: `StderrSink`, the installed-sink pointer, the runtime level and the shared integer formatter |
 
 ## Statement path
@@ -65,8 +67,10 @@ optimisation level. `tests/logging/level_odr/` links exactly that pair and is
 the behavioural regression. `level_ceiling_is_macro_only.py` fails on the forms
 the optimiser folds, which that pair cannot see.
 
-The levels are named `ERR` and `DBG`, not `ERROR` and `DEBUG`, because SDK
-headers and build flags already define macros of those names.
+The enumerators are `ERR` and `DBG`, not `ERROR` and `DEBUG`, because SDK headers
+and build flags already define macros of those names. The statement and guard
+macros carry a prefix that keeps them clear of such a macro, so they spell the
+names out.
 
 `set_level()` stores what it is given and caps nothing. A cap would be the
 ceiling `sinks.cpp` itself was compiled at, which for an installed package is
@@ -79,7 +83,7 @@ measured reason. libstdc++'s shortest-round-trip path calls Ryu's
 fixed-notation renderer, so four lookup tables are reachable and survive
 `--gc-sections`, and one logged `double` grows the cross probe several-fold. The
 hand formatter costs a fraction of that. The figures and their conditions are in
-[tests/firmware/measurements.md](../tests/firmware/measurements.md).
+[tests/firmware/run-record.md](../tests/firmware/run-record.md).
 
 The price is a restricted domain, which the specification states: correctly
 rounded to six places inside `[1e-4, 1e9)`, and approximate exponent notation
@@ -105,8 +109,10 @@ multiplication itself. It does not cover the rounding error.
 
 ## Sinks
 
-`Sink` is a two-method interface: `write()` for one whole line, `flush()` after
+`ISink` is a two-method interface: `write()` for one whole line, `flush()` after
 it. The installer keeps ownership, and the sink must outlive the installation.
+The library never deletes a sink. The destructor is public and virtual so that an
+application can own one through the interface.
 `set_sink(nullptr)` restores `StderrSink`.
 
 `StderrSink` uses `std::fwrite`, which is not safe from interrupt context. Where
@@ -161,7 +167,7 @@ both ways. As an image it answers what was linked in. As objects, with the
 `c-heap-alloc` set, it answers what this library's own code calls, which is
 where `format_timestamp` and the inline parts of `LogLine` land. The same set
 inspects `sinks.cpp.o`, which owns the integer formatter. The set covers only
-the allocating half: `Sink` is polymorphic, and a vtable's deleting-destructor
+the allocating half: `ISink` is polymorphic, and a vtable's deleting-destructor
 slot names `operator delete` in every translation unit that defines a sink,
 whether or not anything allocates.
 
@@ -171,9 +177,8 @@ and every pull request (AR-1).
 That `StderrSink` links an allocator is not in dispute. AR-2 is the narrower
 claim that the log path does not reach it, which depends on the SDK's default
 stdio buffering and not on the sink. A device run settles it, as
-[examples/bench/measurements.md](../examples/bench/measurements.md) describes;
-the run on 0.2.0 is recorded there. The claim is re-measured, not assumed, if
-the libc or its buffering changes.
+[examples/bench/run-record.md](../examples/bench/run-record.md) describes. The
+claim is re-measured, not assumed, if the libc or its buffering changes.
 
 ## Line format
 
@@ -184,8 +189,8 @@ another. A line cut at capacity keeps an escape whole or drops it. The library
 cannot emit key/value pairs, JSON or anything a machine would parse without a
 regex.
 
-Structured records would need a second encoder, a second buffer discipline and a
-`Sink` interface that carries fields and not a `std::string_view`. The field set
+Structured records would need a second encoder, a second buffer discipline and an
+`ISink` interface that carries fields and not a `std::string_view`. The field set
 would then be part of the public API, which is the expensive part to walk back.
 The library's cost model rests on one fixed buffer per statement and one
 `write()` per line, and a field-carrying sink either allocates or imposes a

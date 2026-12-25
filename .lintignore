@@ -8,9 +8,9 @@
 #
 # List a directory only when some other build owns it, so that its sources are
 # absent from this tree's compile database. Linting them would run clang-tidy on
-# invented flags, the failure CXX-00.6 is about. Never list code this build
-# compiles, which must be linted. A listing is not a suppression: the project
-# that owns the sources still compiles them under warnings-as-errors.
+# invented flags. Never list code this build compiles, which must be linted. A
+# listing is not a suppression: the project that owns the sources still compiles
+# them under warnings-as-errors.
 
 # The installed-package consumers (tests/consumer and the sources of the
 # declared consumer cases): separate CMake projects configured against an
@@ -20,6 +20,6 @@
 tests/consumer/*
 tests/consumer-level/*
 
-# The Pico SDK measurement rigs, described in examples/bench/measurements.md.
+# The Pico SDK measurement rigs, described in examples/bench/run-record.md.
 # Standalone CMake project; its sources belong to a separate SDK build.
 examples/bench/*

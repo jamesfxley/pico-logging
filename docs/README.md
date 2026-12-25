@@ -15,9 +15,9 @@
 
 Measured results are not in this directory. A run record lives beside the rig
 that produced it, with the conditions it was taken under (`EN-03.2`):
-[examples/bench/measurements.md](../examples/bench/measurements.md) for the
+[examples/bench/run-record.md](../examples/bench/run-record.md) for the
 device runs (allocation through the default sink, stack depth, the timestamp
-lock), [tests/firmware/measurements.md](../tests/firmware/measurements.md) for
+lock), [tests/firmware/run-record.md](../tests/firmware/run-record.md) for
 the cross-compiled probe's footprint.
 
 The specification is the only normative document here. `architecture.md`

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+// The statement macros, the inserters, the filters and the line buffer,
+// observed through a captured line. Compiled at a ceiling of 2 (WARN), so a
+// statement at INFO, DEBUG or TRACE is above the ceiling and is discarded.
 #include "pico_logging/logging/logging.hpp"
 
 #include <array>
@@ -11,26 +14,14 @@
 
 #include <gtest/gtest.h>
 
-#include "pico_logging/logging/sinks.hpp"
+#include "pico_logging/logging/detail/timestamp.hpp"
+#include "pico_logging/logging/limits.hpp"
 #include "pico_logging/testing/capture_sink.hpp"
+#include "sink_guard.hpp"
 
 namespace {
 
 using pico_logging::testing::CaptureSink;
-
-// Installs a sink for the duration of a scope, restoring the default on exit.
-struct SinkGuard {
-    explicit SinkGuard(pico_logging::Sink* sink) {
-        pico_logging::set_sink(sink);
-    }
-
-    ~SinkGuard() { pico_logging::set_sink(nullptr); }
-
-    SinkGuard(const SinkGuard&) = delete;
-    SinkGuard& operator=(const SinkGuard&) = delete;
-    SinkGuard(SinkGuard&&) = delete;
-    SinkGuard& operator=(SinkGuard&&) = delete;
-};
 
 // Restores the runtime level on scope exit, so a moved level cannot leak into
 // the next test.
@@ -50,7 +41,7 @@ struct LevelGuard {
 
 // Counts operand evaluations. A function-local static and not a namespace
 // variable, which would need a suppression.
-int& evaluation_count() {
+[[nodiscard]] int& evaluation_count() {
     static int count = 0;
     return count;
 }
@@ -62,7 +53,7 @@ int counted_operand() {
 
 }  // namespace
 
-// FR-1
+// Each level prints as its own label and colour (FR-1).
 TEST(LoggingTest, LabelAndColorMatchLevels) {
     using ::pico_logging::Level;
     EXPECT_STREQ(::pico_logging::label_for(Level::ERR), "ERROR");
@@ -86,7 +77,7 @@ TEST(LoggingTest, LabelAndColorMatchLevels) {
                  ::pico_logging::COLOR_RESET);
 }
 
-// FR-6
+// A path keeps its last component, whichever separator it uses (FR-6).
 TEST(LoggingTest, FilenameOnlyStripsDirectorySeparators) {
     EXPECT_STREQ(::pico_logging::filename_only(""), "");
     EXPECT_STREQ(::pico_logging::filename_only(nullptr), "");
@@ -102,8 +93,7 @@ TEST(LoggingTest, FilenameOnlyStripsDirectorySeparators) {
     EXPECT_STREQ(::pico_logging::filename_only("/"), "");
 }
 
-// Reading to the array's full extent would emit the trailing NULs.
-// FR-4
+// Reading to the array's full extent would emit the trailing NULs (FR-4).
 TEST(LoggingTest, CharArrayInserterStopsAtTheTerminator) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -121,7 +111,7 @@ TEST(LoggingTest, CharArrayInserterStopsAtTheTerminator) {
         << "NUL bytes reached the sink";
 }
 
-// FR-4
+// An array without a terminator, an empty one and a literal (FR-4).
 TEST(LoggingTest, CharArrayInserterHandlesTheEdgeShapes) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -146,7 +136,7 @@ TEST(LoggingTest, CharArrayInserterHandlesTheEdgeShapes) {
     EXPECT_NE(sink.str().find("[literal]"), std::string::npos) << sink.str();
 }
 
-// OR-2
+// is_enabled() ignores the ceiling this file is compiled at (OR-2).
 TEST(LoggingTest, IsEnabledReflectsTheRuntimeLevelAlone) {
     using ::pico_logging::Level;
     const LevelGuard guard;
@@ -168,19 +158,19 @@ TEST(LoggingTest, LogEnabledCombinesBothFilters) {
     const LevelGuard guard;
 
     ::pico_logging::set_level(Level::TRACE);
-    EXPECT_TRUE(PICO_LOG_ENABLED_ERR);
+    EXPECT_TRUE(PICO_LOG_ENABLED_ERROR);
     EXPECT_TRUE(PICO_LOG_ENABLED_WARN);
     // The runtime level is as permissive as it goes; the ceiling still wins.
     EXPECT_FALSE(PICO_LOG_ENABLED_INFO);
     EXPECT_FALSE(PICO_LOG_ENABLED_TRACE);
 
     ::pico_logging::set_level(Level::ERR);
-    EXPECT_TRUE(PICO_LOG_ENABLED_ERR);
+    EXPECT_TRUE(PICO_LOG_ENABLED_ERROR);
     EXPECT_FALSE(PICO_LOG_ENABLED_WARN);
 }
 
-// Control bytes render as escapes, a backslash doubles, UTF-8 passes through.
-// FR-1
+// Control bytes render as escapes, a backslash doubles, UTF-8 passes through
+// (FR-1).
 TEST(LoggingTest, ControlCharactersInTextAreEscaped) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -205,7 +195,8 @@ TEST(LoggingTest, ControlCharactersInTextAreEscaped) {
         << "actual: " << output;
 }
 
-// FR-1
+// A statement at the ceiling writes its level, location and message, and one
+// above it writes nothing (FR-1).
 TEST(LoggingTest, LogLineWritesWhenEnabled) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -226,7 +217,7 @@ TEST(LoggingTest, LogLineWritesWhenEnabled) {
     EXPECT_TRUE(sink.str().empty());
 }
 
-// FR-1, FR-8
+// A line starts with a complete timestamp (FR-1, FR-8).
 TEST(LoggingTest, HeaderStartsWithFormattedTimestamp) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -242,8 +233,7 @@ TEST(LoggingTest, HeaderStartsWithFormattedTimestamp) {
 
 // The too-small-buffer arm of format_timestamp is the only one a host test can
 // drive; the FR-8 row of the traceability matrix in
-// docs/technical-specification.md says why.
-// FR-8
+// docs/technical-specification.md says why (FR-8).
 TEST(LoggingTest, ATooSmallBufferLeavesTheTimestampEmpty) {
     std::array<char, pico_logging::TIMESTAMP_BUFFER_SIZE - 1> buffer{};
 
@@ -254,8 +244,7 @@ TEST(LoggingTest, ATooSmallBufferLeavesTheTimestampEmpty) {
 }
 
 // The allocation suite inserts a null char* and asserts only that nothing
-// allocates. What a consumer greps for is the text.
-// FR-7
+// allocates. What a consumer greps for is the text (FR-7).
 TEST(LoggingTest, ANullCharPointerRendersAsNull) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -267,7 +256,7 @@ TEST(LoggingTest, ANullCharPointerRendersAsNull) {
         << "actual: " << sink.str();
 }
 
-// FR-3, FR-5
+// Integers, bool and char render their value (FR-3, FR-5).
 TEST(LoggingTest, FormatsAllIntegerWidthsAndScalars) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -293,8 +282,7 @@ TEST(LoggingTest, FormatsAllIntegerWidthsAndScalars) {
     EXPECT_NE(out.find("c=Q"), std::string::npos) << out;
 }
 
-// Both compiled integer widths retain their complete value range.
-// FR-3
+// Both compiled integer widths retain their complete value range (FR-3).
 TEST(LoggingTest, FormatsIntegerExtrema) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -311,8 +299,8 @@ TEST(LoggingTest, FormatsIntegerExtrema) {
 }
 
 // Every fundamental integral spelling, both signednesses, and the string and
-// floating-point branches, one statement each so a failure names the type.
-// FR-3
+// floating-point branches, one statement each so a failure names the type
+// (FR-3).
 TEST(LoggingTest, EveryFundamentalIntegralTypeRendersItsValue) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -362,8 +350,7 @@ TEST(LoggingTest, EveryFundamentalIntegralTypeRendersItsValue) {
 }
 
 // nullptr converts to std::string_view in C++20, and a string_view built from
-// it reads address zero. It renders as a null char* does.
-// FR-7
+// it reads address zero. It renders as a null char* does (FR-7).
 TEST(LoggingTest, NullptrRendersAsNull) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -373,8 +360,7 @@ TEST(LoggingTest, NullptrRendersAsNull) {
     EXPECT_NE(sink.str().find("[(null)]"), std::string::npos) << sink.str();
 }
 
-// A type with no inserter renders as a placeholder and still compiles.
-// FR-3
+// A type with no inserter renders as a placeholder and still compiles (FR-3).
 TEST(LoggingTest, ATypeWithNoInserterRendersAsAPlaceholder) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -388,7 +374,8 @@ TEST(LoggingTest, ATypeWithNoInserterRendersAsAPlaceholder) {
     EXPECT_NE(sink.str().find("[<?>]"), std::string::npos) << sink.str();
 }
 
-// BR-1
+// A message beyond the buffer is cut, and what follows the cut is dropped
+// (BR-1).
 TEST(LoggingTest, TruncatesOverlongMessageWithSingleMarker) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -408,8 +395,7 @@ TEST(LoggingTest, TruncatesOverlongMessageWithSingleMarker) {
                               pico_logging::LOG_BUFFER_CAPACITY + 2);
 }
 
-// The Sink contract: one write() per line, then one flush().
-// FR-2, FR-5
+// The ISink contract: one write() per line, then one flush() (FR-2, FR-5).
 TEST(LoggingTest, EachLineIsExactlyOneWriteAndOneFlush) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -433,8 +419,8 @@ TEST(LoggingTest, EachLineIsExactlyOneWriteAndOneFlush) {
     EXPECT_EQ(sink.flushes(), 2U);
 }
 
-// Boundary triple around the message buffer: one below, exactly at, one above.
-// BR-3
+// Boundary triple around the message buffer: one below, exactly at, one above
+// (BR-3).
 TEST(LoggingTest, TruncatesOnlyBeyondTheExactCapacity) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -461,8 +447,7 @@ TEST(LoggingTest, TruncatesOnlyBeyondTheExactCapacity) {
 }
 
 // The marker must not itself be truncated: with two bytes left, an append()
-// that copied whatever fits would end the line in "..".
-// BR-2
+// that copied whatever fits would end the line in ".." (BR-2).
 TEST(LoggingTest, TheTruncationMarkerAlwaysLandsWhole) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -510,8 +495,7 @@ TEST(LoggingTest, TheTruncationMarkerAlwaysLandsWhole) {
 
 // A cut never lands inside an escape: a partial `\x0` or a lone `\` would read
 // as text that spells one. Every rewind position is walked for both escape
-// sizes.
-// BR-2, FR-1
+// sizes (BR-2, FR-1).
 TEST(LoggingTest, TheCutNeverSplitsAnEscape) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -539,8 +523,7 @@ TEST(LoggingTest, TheCutNeverSplitsAnEscape) {
 // A rewind is at most three bytes and an escape at least two, so with two
 // escapes side by side the cut can reach the second-last as well as the last.
 // Every ordered pair of two- and four-byte escapes is walked across every
-// rewind position.
-// BR-2, FR-1
+// rewind position (BR-2, FR-1).
 TEST(LoggingTest, TheCutNeverSplitsAdjacentEscapes) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -581,7 +564,8 @@ TEST(LoggingTest, TheCutNeverSplitsAdjacentEscapes) {
     }
 }
 
-// OR-5, CR-1, CR-2
+// An installed sink receives the lines, and nullptr brings the default back
+// (OR-5, CR-1, CR-2, AR-3).
 TEST(LoggingTest, CustomSinkReceivesOutputAndDefaultRestored) {
     CaptureSink sink;
     {
@@ -596,8 +580,7 @@ TEST(LoggingTest, CustomSinkReceivesOutputAndDefaultRestored) {
 }
 
 // set_level() stores what it is given and does not clamp against the ceiling
-// compiled into sinks.cpp.
-// OR-3, CR-1
+// compiled into sinks.cpp (OR-3, CR-1, AR-3).
 TEST(LoggingTest, SetLevelStoresWhatItIsGiven) {
     using pico_logging::Level;
     const LevelGuard guard;
@@ -612,7 +595,8 @@ TEST(LoggingTest, SetLevelStoresWhatItIsGiven) {
     EXPECT_EQ(pico_logging::get_level(), Level::NONE);
 }
 
-// OR-1
+// An operand above the ceiling is never evaluated; one that only the runtime
+// level stops is (OR-1).
 TEST(LoggingTest, CompileTimeCeilingDiscardsOperandsAndRuntimeFilterDoesNot) {
     using pico_logging::Level;
     CaptureSink sink;
@@ -638,8 +622,7 @@ TEST(LoggingTest, CompileTimeCeilingDiscardsOperandsAndRuntimeFilterDoesNot) {
 }
 
 // The macro's discarded branch is the empty one, so a trailing `else` at the
-// call site binds to the caller's own `if` rather than to the macro's.
-// OR-7
+// call site binds to the caller's own `if` rather than to the macro's (OR-7).
 TEST(LoggingTest, AFilteredStatementDoesNotCaptureATrailingElse) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
@@ -666,12 +649,13 @@ TEST(LoggingTest, AFilteredStatementDoesNotCaptureATrailingElse) {
     EXPECT_TRUE(took_else);
 }
 
-// Last in the file: #line renames the file for every line after it.
-// BR-4
+// Last in the file: #line renames the file for every line after it (BR-4).
 TEST(LoggingTest, AnOverlongFileNameIsCutFromTheFrontAndTheLineSurvives) {
     CaptureSink sink;
     const SinkGuard guard(&sink);
 
+    // The formatter would wrap the line below, and a #line directive is one
+    // line.
     // clang-format off
 #line 1000 "/deep/dir/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff_tail.cpp"
     PICO_LOG_WARN << "MESSAGE";

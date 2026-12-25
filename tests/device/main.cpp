@@ -34,7 +34,7 @@ struct Offered {
 
 // Each record carries its producer and sequence, including embedded zeroes.
 // Short and maximum-length records alternate, to exercise whole-slot copying.
-Offered offered(std::size_t producer, std::size_t sequence) {
+[[nodiscard]] Offered offered(std::size_t producer, std::size_t sequence) {
     Offered result;
     result.length = sequence % 2 == 0 ? result.bytes.size() : 17 + sequence;
     for (std::size_t index = 0; index < result.length; ++index) {
@@ -46,7 +46,7 @@ Offered offered(std::size_t producer, std::size_t sequence) {
     return result;
 }
 
-class Capture final : public pico_logging::Sink {
+class Capture final : public pico_logging::ISink {
    public:
     void write(std::string_view text) override {
         if (count_ >= records_.size() || text.size() > Record{}.size()) {

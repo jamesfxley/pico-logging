@@ -8,6 +8,6 @@ cmake_minimum_required(VERSION 3.26)
 # the check is for. The case passes only when this configure fails with the
 # library's own message.
 include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
-project(pico_logging_consumer_board C CXX ASM)
+project(pico_logging_consumer_board LANGUAGES C CXX ASM)
 pico_sdk_init()
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../.. library)

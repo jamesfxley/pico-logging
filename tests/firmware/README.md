@@ -31,6 +31,6 @@ declared in `pico.toml` as a `[[symbols]]` table with `expect = "refused"`.
 pico-tooling's own suite shows that the footprint gate rejects an image over
 either budget.
 
-`measurements.md` beside this file records what the probe measured and under
+`run-record.md` beside this file records what the probe measured and under
 what conditions. It is a run record and not a requirement: if the toolchain or
 the formatter changes, re-measure and do not cite it.

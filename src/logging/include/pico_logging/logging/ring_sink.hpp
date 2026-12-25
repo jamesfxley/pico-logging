@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+/// \file ring_sink.hpp
+/// A sink an interrupt handler can write to: the producer copies its line into
+/// a slot and the main loop calls drain() to forward it. It removes std::fwrite
+/// from the handler (CR-3) and nothing more: the clock read, localtime_r and
+/// strftime still run in the producer's context (CR-5).
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -11,12 +17,6 @@
 #include "emb_util/containers/ring_buffer.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/sinks.hpp"
-
-/// \file ring_sink.hpp
-/// A sink an interrupt handler can write to: the producer copies its line into
-/// a slot and the main loop calls drain() to forward it. It removes std::fwrite
-/// from the handler (CR-3) and nothing more: the clock read, localtime_r and
-/// strftime still run in the producer's context (CR-5).
 
 namespace pico_logging {
 
@@ -49,14 +49,14 @@ concept RingSinkLock = requires(L& lock) {
 /// is LOG_LINE_SIZE plus the stored length, rounded up to the slot's alignment.
 /// Choose Slots from the RAM available and the burst to absorb (AR-4).
 template <std::size_t Slots, RingSinkLock Lock>
-class RingSink final : public Sink {
+class RingSink final : public ISink {
     static_assert(Slots > 0, "a RingSink needs at least one slot");
 
    public:
     /// `target` receives the lines on drain() and is called only from the
     /// consumer context, so it need not be safe from interrupt context.
     /// `target` and `lock` must outlive this sink.
-    RingSink(Sink& target, Lock& lock) noexcept
+    RingSink(ISink& target, Lock& lock) noexcept
         : target_(&target), lock_(&lock) {}
 
     /// Producer context: copies the line into a free slot, or drops it.
@@ -148,7 +148,7 @@ class RingSink final : public Sink {
     // slot's bytes in both directions (CR-4). A single-context ring would pass
     // every host test and fail only on the target under pre-emption.
     emb_util::RingBuffer<Slot, Slots, emb_util::SpscCounter> slots_;
-    Sink* target_;
+    ISink* target_;
     Lock* lock_;
 
     std::atomic<std::uint32_t> dropped_ = 0;

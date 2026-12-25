@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Device measurement of whether the log path through StderrSink allocates
-// (AR-2). The method and conditions are in measurements.md beside it.
+// (AR-2). The method and conditions are in run-record.md beside it.
 //
-// The four samples, the last a negative control, are listed in measurements.md.
+// The four samples, the last a negative control, are listed in run-record.md.
 // Nothing is printed until all four are captured: printing uses stdout, and a
 // buffer allocated for it would land mid-measurement.
 
@@ -63,7 +63,7 @@ struct Sample {
     std::uintptr_t program_break;
 };
 
-Sample take_sample() {
+[[nodiscard]] Sample take_sample() {
 #if defined(PICO_LOGGING_HAVE_MALLINFO)
     const struct mallinfo info = mallinfo();
     const auto in_use = static_cast<std::size_t>(info.uordblks);

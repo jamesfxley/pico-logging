@@ -75,5 +75,5 @@ pico-logging.
 
 ## FW-3 — Built
 
-The 0.2.0 device runs for AR-2, AR-5 and CR-4 are recorded in
-`examples/bench/measurements.md`.
+The device runs for AR-2, AR-5 and CR-4 are recorded in
+`examples/bench/run-record.md`.

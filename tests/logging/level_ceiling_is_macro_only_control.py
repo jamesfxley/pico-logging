@@ -42,7 +42,7 @@ CASES = (
         HEADER,
         source(
             "namespace pico_logging { inline bool dbg_on() {",
-            "return PICO_LOG_ENABLED_DBG; } }",
+            "return PICO_LOG_ENABLED_DEBUG; } }",
         ),
     ),
     (

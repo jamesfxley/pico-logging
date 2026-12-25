@@ -9,6 +9,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "pico_logging/logging/limits.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/pico_logging.hpp"
 
@@ -47,7 +48,7 @@ struct LogState {
     // Mutable because writing to a sink mutates it, and set_sink hands out a
     // pointer to this one.
     mutable StderrSink default_sink;
-    mutable std::atomic<Sink*> current_sink;
+    mutable std::atomic<ISink*> current_sink;
     mutable std::atomic<Level> runtime_level;
 
     constexpr LogState() noexcept
@@ -58,7 +59,7 @@ constinit const LogState LOG_STATE_STORAGE{};
 
 // Lock-free, so a read from an interrupt handler that pre-empts a writer is
 // safe (CR-1).
-static_assert(std::atomic<Sink*>::is_always_lock_free,
+static_assert(std::atomic<ISink*>::is_always_lock_free,
               "the current sink must be a lock-free atomic (CR-1)");
 static_assert(std::atomic<Level>::is_always_lock_free,
               "the runtime level must be a lock-free atomic (CR-1)");
@@ -66,9 +67,9 @@ static_assert(std::atomic<Level>::is_always_lock_free,
 const LogState& log_state() noexcept { return LOG_STATE_STORAGE; }
 }  // namespace
 
-Sink* get_sink() noexcept { return log_state().current_sink.load(); }
+ISink* get_sink() noexcept { return log_state().current_sink.load(); }
 
-void set_sink(Sink* sink) noexcept {
+void set_sink(ISink* sink) noexcept {
     const LogState& state = log_state();
     state.current_sink.store(sink != nullptr ? sink : &state.default_sink);
 }

@@ -6,7 +6,7 @@
 (RP2350) projects and their host-side tests. It provides level-filtered
 `PICO_LOG_*` stream macros that emit one line per statement (timestamp, coloured
 level label, `file:line` source location, then the message) through a
-pluggable `Sink`. The log path is allocation-free: each line is staged in a
+pluggable `ISink`. The log path is allocation-free: each line is staged in a
 fixed-size stack buffer and truncated with a `...` marker instead of growing.
 Two gates enforce this: a host allocation counter over every inserter, and a
 check of the cross-compiled image for newlib's allocating formatter. Each has a
@@ -33,6 +33,15 @@ FetchContent_MakeAvailable(pico_logging)
 
 target_link_libraries(app PRIVATE pico_logging::core)
 ```
+
+Or against an installed package:
+
+```cmake
+find_package(pico_logging CONFIG REQUIRED)
+target_link_libraries(app PRIVATE pico_logging::core)
+```
+
+The package finds emb-util through `find_package(emb_util)`. Then:
 
 <!-- example: readme_quick_start -->
 ```cpp
@@ -81,7 +90,7 @@ the [pinned device-test convention](infra/guides/device.md#device-tests).
 Standalone device measurements live in
 [examples/bench/](examples/bench/README.md).
 
-```bash
+```sh
 python3 dev.py check    # every offline gate; a change is done when this is green
 python3 dev.py build    # clean build and test of every enabled tree
 ```
@@ -96,21 +105,21 @@ Use `PICO_LOG_ENABLED_<LEVEL>` to guard expensive operands:
 
 <!-- example: readme_debug_guard -->
 ```cpp
-if (PICO_LOG_ENABLED_DBG) {
+if (PICO_LOG_ENABLED_DEBUG) {
     PICO_LOG_DEBUG << expensive_summary();
 }
 ```
 
 ## Sinks
 
-Output goes through the `Sink` interface (`sinks.hpp`). The default is
+Output goes through the `ISink` interface (`sinks.hpp`). The default is
 `StderrSink`, which works on both host and firmware (the Pico SDK routes stderr
-to USB CDC or UART stdio). To redirect output, implement `Sink::write()` and
+to USB CDC or UART stdio). To redirect output, implement `ISink::write()` and
 install it:
 
 <!-- example: readme_uart_sink -->
 ```cpp
-struct UartSink : pico_logging::Sink {
+struct UartSink : pico_logging::ISink {
     void write(std::string_view text) override { uart_write(text); }  // your UART transmit
 };
 
@@ -174,9 +183,9 @@ and the newlib shims that make `system_clock` reflect it.
   per release, and what to change in your code when an API broke.
 
 Run records live beside the rig that produced them:
-[examples/bench/measurements.md](examples/bench/measurements.md) for the device
+[examples/bench/run-record.md](examples/bench/run-record.md) for the device
 runs (allocation through the default sink, stack depth, the timestamp lock),
-[tests/firmware/measurements.md](tests/firmware/measurements.md) for the
+[tests/firmware/run-record.md](tests/firmware/run-record.md) for the
 cross-compiled probe's footprint.
 
 ## Releases

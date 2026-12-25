@@ -2,10 +2,13 @@
 #pragma once
 
 /// \file pico_logging.hpp
-/// Umbrella header for the full public surface: the PICO_LOG_* macros and the
-/// Sink seam behind them. A consumer can include this alone and log.
+/// Umbrella header: the PICO_LOG_* macros, the sinks behind them, the
+/// formatting limits and the version constants. A consumer can include this
+/// alone and log. It leaves out the test-support header,
+/// pico_logging/testing/capture_sink.hpp.
 
 // IWYU pragma: begin_exports
+#include "pico_logging/logging/limits.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/ring_sink.hpp"
 #include "pico_logging/logging/sinks.hpp"

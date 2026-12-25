@@ -14,6 +14,13 @@ The rig is `log_probe.cpp` beside this file; `README.md` says how to build it.
 `RingSink`, so its image is what a consumer pays to link this library and use
 all of it. It is the image the footprint gate measures.
 
+The 64 KiB flash budget the firmware job enforces is set above the measured
+image on purpose: it exists to catch a step change of the size that
+`std::to_chars` causes and does not police a few hundred bytes. The 8 KiB
+static-RAM budget is loose for the same reason.
+
+## 0.2.0
+
 | Condition | Value |
 |---|---|
 | Date | 2026-12-09 |
@@ -42,8 +49,3 @@ are referenced and survive `--gc-sections`.
 The `std::to_chars` row is produced by replacing the body of
 `LogLine::write_float` with a `std::to_chars` call into the same buffer and
 rebuilding. It is a throwaway patch and not a configuration.
-
-The 64 KiB flash budget the firmware job enforces is set above the first row on
-purpose: it exists to catch a step change of the size in the second and does not
-police a few hundred bytes. The 8 KiB static-RAM budget is loose for the same
-reason.

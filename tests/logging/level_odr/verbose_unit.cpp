@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Compiled at LOGGING_GLOBAL_LEVEL=4. quiet_unit.cpp is the same source
-// compiled at 1, and level_odr_test.cpp links both.
-// OR-2
+// compiled at 1, and level_odr_test.cpp links both (OR-2).
 
 #include "level_units.hpp"
 #include "pico_logging/logging/logging.hpp"

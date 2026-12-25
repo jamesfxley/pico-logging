@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Links pico_logging::logging, the module it mirrors, and not the umbrella: the
-# test tree mirrors src/, so a test's path shows what it covers. The module
-# carries the umbrella's include directory as well as its own, so nothing here
-# needs the INTERFACE target.
+# test tree mirrors src/, so a test's path shows what it covers.
 house_cxx_add_module_test(pico_logging logging
     SOURCES logging_test.cpp
     LIBRARIES pico_logging::testing
@@ -53,6 +51,7 @@ house_cxx_add_module_test(pico_logging logging
         level_odr/level_odr_test.cpp
         $<TARGET_OBJECTS:pico_logging_level_verbose>
         $<TARGET_OBJECTS:pico_logging_level_quiet>
+    LIBRARIES pico_logging::testing
 )
 
 target_include_directories(pico_logging_level_odr_tests PRIVATE level_odr)
@@ -78,7 +77,7 @@ house_cxx_add_module_test(pico_logging logging
 # The concurrent RingSink case under ThreadSanitizer: the only case here with
 # more than one thread, built a second time with -fsanitize=thread because a
 # race the stream check does not observe is still a defect. It is not built with
-# the sanitizer leg, because TSan and ASan cannot share an image (CR-4).
+# the sanitiser leg, because TSan and ASan cannot share an image (CR-4).
 #
 # add_test and not gtest_discover_tests, which would run the binary at build
 # time outside the wrapper below. setarch -R turns off address-space
@@ -154,3 +153,12 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     pico_logging_float_refusal(pico_logging_refuses_unsigned_zero_float
         -fno-signed-zeros)
 endif()
+
+# No printf-family call on the shipped log path, held by the rule in
+# src/.clang-tidy that the lint gate runs over src/. This is the rule's negative
+# control: it runs that configuration over a fixture calling snprintf and passes
+# only when the rule reports the call with its reason (AR-1).
+add_test(NAME pico_logging_printf_rule_refuses_snprintf
+    COMMAND ${Python3_EXECUTABLE} -I
+            ${CMAKE_CURRENT_SOURCE_DIR}/printf_rule_control.py
+            ${PROJECT_SOURCE_DIR})

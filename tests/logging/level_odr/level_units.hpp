@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <string_view>
+// Shared declarations for the two translation units of the ceiling regression
+// test (OR-2).
 
-/// \file level_units.hpp
-/// Shared declarations for the two translation units of the ceiling regression
-/// test (OR-2).
+#include <string_view>
 
 namespace level_odr {
 

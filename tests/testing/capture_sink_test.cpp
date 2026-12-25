@@ -14,7 +14,7 @@ namespace {
 
 using pico_logging::testing::CaptureSink;
 
-// FR-10
+// One entry per write(), in order (FR-10).
 TEST(CaptureSink, RecordsEachLineWholeAndInOrder) {
     CaptureSink sink;
     EXPECT_TRUE(sink.empty());
@@ -32,8 +32,7 @@ TEST(CaptureSink, RecordsEachLineWholeAndInOrder) {
 }
 
 // Framing is what lines() asserts on and str() cannot: two records that arrived
-// as one call would concatenate identically.
-// FR-10
+// as one call would concatenate identically (FR-10).
 TEST(CaptureSink, LinesDistinguishesFramingThatStrCannot) {
     CaptureSink split;
     split.write("a\n");
@@ -50,8 +49,7 @@ TEST(CaptureSink, LinesDistinguishesFramingThatStrCannot) {
 
 // The source is overwritten after the call, not only freed, so a sink that
 // stored the view reads the new bytes in any build and not only under a
-// sanitizer.
-// FR-9
+// sanitiser (FR-9).
 TEST(CaptureSink, CopiesRatherThanBorrowingTheView) {
     CaptureSink sink;
     const std::string original(64, 'a');
@@ -63,7 +61,7 @@ TEST(CaptureSink, CopiesRatherThanBorrowingTheView) {
     EXPECT_EQ(sink.last(), original);
 }
 
-// FR-11
+// A flush adds to its own count and adds no line (FR-11).
 TEST(CaptureSink, CountsFlushesSeparately) {
     CaptureSink sink;
     sink.write("x\n");
@@ -73,7 +71,7 @@ TEST(CaptureSink, CountsFlushesSeparately) {
     EXPECT_EQ(sink.flushes(), 2U);
 }
 
-// FR-11
+// clear() returns the sink to its first state (FR-11).
 TEST(CaptureSink, ClearDiscardsEverythingIncludingFlushes) {
     CaptureSink sink;
     sink.write("x\n");
@@ -87,19 +85,18 @@ TEST(CaptureSink, ClearDiscardsEverythingIncludingFlushes) {
     EXPECT_EQ(sink.last(), "");
 }
 
-// Empty is a state, not a special case: last() on it must not dereference.
-// FR-11
+// Empty is a state, not a special case: last() on it must not dereference
+// (FR-11).
 TEST(CaptureSink, LastOnAnEmptySinkIsAnEmptyView) {
     const CaptureSink sink;
     EXPECT_TRUE(sink.last().empty());
     EXPECT_EQ(sink.writes(), 0U);
 }
 
-// Usable as a Sink through the base pointer the library installs.
-// FR-11
+// Usable as an ISink through the base pointer the library installs (FR-11).
 TEST(CaptureSink, WorksThroughTheSinkInterface) {
     CaptureSink sink;
-    pico_logging::Sink& seam = sink;
+    pico_logging::ISink& seam = sink;
     seam.write("through-the-seam\n");
     seam.flush();
     EXPECT_EQ(sink.str(), "through-the-seam\n");

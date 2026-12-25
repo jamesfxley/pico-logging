@@ -3,7 +3,6 @@ name = "pico-logging"
 [infra]
 repository = "https://github.com/jamesfxley/pico-tooling.git"
 
-
 [[footprint]]
 name = "log probe"
 elf = "build-firmware/tests/firmware/pico_logging_log_probe.elf"

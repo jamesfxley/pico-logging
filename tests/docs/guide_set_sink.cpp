@@ -6,7 +6,7 @@
 #include "pico_logging/logging/sinks.hpp"
 
 namespace doc_examples {
-struct UartSink : pico_logging::Sink {
+struct UartSink : pico_logging::ISink {
     void write(std::string_view text) override;
 };
 

@@ -1,67 +1,37 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+/// \file logging.hpp
+/// Level-filtered PICO_LOG_* stream macros. Each statement emits one line
+/// through the ISink installed by set_sink(), stderr by default. Timestamps
+/// come from std::chrono::system_clock, which on firmware counts from boot
+/// unless the wall clock has been synchronised (see pico-time).
+
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <charconv>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <ctime>
 #include <iterator>
 #include <limits>
 #include <source_location>
-#include <span>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
 
+#include "pico_logging/logging/detail/float_format.hpp"
+#include "pico_logging/logging/detail/text.hpp"
+#include "pico_logging/logging/detail/timestamp.hpp"
+#include "pico_logging/logging/limits.hpp"
 #include "pico_logging/logging/sinks.hpp"
-
-/// \file logging.hpp
-/// Level-filtered PICO_LOG_* stream macros. Each statement emits one line
-/// through the Sink installed by set_sink(), stderr by default. Timestamps come
-/// from std::chrono::system_clock, which on firmware counts from boot unless
-/// the wall clock has been synchronised (see pico-time).
 
 namespace pico_logging {
 
 /// Ceiling when neither LOGGING_GLOBAL_LEVEL nor PICO_LOGGING_DEFAULT_CEILING
 /// is defined (DBG).
 inline constexpr int LOGGING_DEFAULT_LEVEL = 4;
-
-/// Milliseconds in a second.
-inline constexpr int LOGGING_MILLISECONDS_PER_SECOND = 1000;
-/// Radix of the digits format_timestamp and format_float emit.
-inline constexpr int LOGGING_DECIMAL_RADIX = 10;
-/// Bytes for "YYYY-MM-DD HH:MM:SS.mmm" (23 characters) and a NUL, rounded up.
-inline constexpr std::size_t TIMESTAMP_BUFFER_SIZE = 32;
-/// Bytes for "YYYY-MM-DD HH:MM:SS" (19 characters) and a NUL, rounded up.
-inline constexpr std::size_t TIMESTAMP_SECONDS_SIZE = 24;
-
-/// Digits after the point in a timestamp, derived from the divisor
-/// format_timestamp's loop starts at, so the two cannot drift.
-constexpr std::size_t timestamp_millisecond_digits() {
-    std::size_t digits = 0;
-    for (int divisor = LOGGING_MILLISECONDS_PER_SECOND / LOGGING_DECIMAL_RADIX;
-         divisor > 0; divisor /= LOGGING_DECIMAL_RADIX) {
-        ++digits;
-    }
-    return digits;
-}
-
-/// Bytes format_timestamp appends after the seconds field: the '.' and the
-/// digits. The write's guard uses it, so the two cannot drift.
-inline constexpr std::size_t TIMESTAMP_FRACTION_SIZE =
-    1 + timestamp_millisecond_digits();
-
-static_assert(TIMESTAMP_SECONDS_SIZE + TIMESTAMP_FRACTION_SIZE <=
-                  TIMESTAMP_BUFFER_SIZE,
-              "the timestamp buffer must hold the seconds field and the "
-              "fractional part together");
 
 /// Bytes reserved for the header (timestamp, level, file:line). A file name too
 /// long for it is cut from the front and marked (BR-4).
@@ -70,51 +40,21 @@ inline constexpr std::size_t LOG_HEADER_SIZE = 256;
 inline constexpr std::size_t LOG_BUFFER_CAPACITY = 256;
 /// Marks a cut in the message (BR-2) and in the file name (BR-4).
 inline constexpr std::string_view LOG_CUT_MARKER = "...";
-/// Bytes of scratch for one formatted number; the widest result fits.
-inline constexpr std::size_t NUMERIC_FORMAT_SIZE = 32;
-
-/// Digits after the decimal point, in both notations (FR-5).
-inline constexpr int FLOAT_DECIMAL_DIGITS = 6;
-
-/// Derives FLOAT_DECIMAL_SCALE from FLOAT_DECIMAL_DIGITS, so they cannot drift.
-constexpr double float_decimal_scale() {
-    double scale = 1.0;
-    for (int digit = 0; digit < FLOAT_DECIMAL_DIGITS; ++digit) {
-        scale *= static_cast<double>(LOGGING_DECIMAL_RADIX);
-    }
-    return scale;
-}
-
-/// Ten raised to FLOAT_DECIMAL_DIGITS (FR-5).
-inline constexpr double FLOAT_DECIMAL_SCALE = float_decimal_scale();
-
-/// Magnitudes at or above this print in exponent notation (FR-5).
-inline constexpr double FLOAT_FIXED_MAX = 1e9;
-
-/// Smallest non-zero magnitude printed in fixed notation (FR-5).
-inline constexpr double FLOAT_FIXED_MIN = 1e-4;
-
-/// 2^53: every integer up to it is exact in a double.
-inline constexpr double DOUBLE_EXACT_INTEGER_LIMIT = 9007199254740992.0;
-static_assert(
-    FLOAT_FIXED_MAX * FLOAT_DECIMAL_SCALE <= DOUBLE_EXACT_INTEGER_LIMIT,
-    "the fixed-notation range must stay inside exact integer doubles");
-static_assert(FLOAT_FIXED_MIN < 1.0 && FLOAT_FIXED_MAX > 1.0,
-              "1.0 must render in fixed notation");
-
-/// Characters in the widest format_float result, "-1000000000.000000" (FR-5).
-inline constexpr std::size_t FLOAT_FORMAT_MAX = 18;
-static_assert(FLOAT_FORMAT_MAX <= NUMERIC_FORMAT_SIZE,
-              "write_float's buffer must satisfy format_float's minimum");
 
 /// Severity levels, most severe first (OR-1). One byte, because every LogLine
 /// stores one.
 enum class Level : std::uint8_t {
+    /// Emits nothing when set as the runtime level. No statement has it.
     NONE = 0,
+    /// A failure. PICO_LOG_ERROR logs at it.
     ERR = 1,
+    /// Something unexpected that the program survives.
     WARN = 2,
+    /// Normal operation. The runtime level at start-up.
     INFO = 3,
+    /// Detail for debugging. PICO_LOG_DEBUG logs at it.
     DBG = 4,
+    /// The finest detail. Above the default ceiling.
     TRACE = 5,
 };
 
@@ -134,7 +74,7 @@ inline constexpr const char* COLOR_RESET = "\033[0m";
 
 /// The name a level prints as. Level::NONE and any value outside the
 /// enumeration give "NONE" and are not rejected, so the diagnostic is not lost.
-constexpr const char* label_for(Level level) noexcept {
+[[nodiscard]] constexpr const char* label_for(Level level) noexcept {
     switch (level) {
         case Level::ERR:
             return "ERROR";
@@ -147,14 +87,14 @@ constexpr const char* label_for(Level level) noexcept {
         case Level::TRACE:
             return "TRACE";
         case Level::NONE:
-        default:
-            return "NONE";
+            break;
     }
+    return "NONE";
 }
 
 /// The colour escape a level prints in; the caller must emit COLOR_RESET
 /// afterwards. Out-of-range values give COLOR_RESET, as label_for() does.
-constexpr const char* color_for(Level level) noexcept {
+[[nodiscard]] constexpr const char* color_for(Level level) noexcept {
     switch (level) {
         case Level::ERR:
             return COLOR_RED;
@@ -167,14 +107,14 @@ constexpr const char* color_for(Level level) noexcept {
         case Level::TRACE:
             return COLOR_BLUE;
         case Level::NONE:
-        default:
-            return COLOR_RESET;
+            break;
     }
+    return COLOR_RESET;
 }
 
 /// The path after its last '/' or '\\', or the whole path if it has neither.
-/// A null path gives an empty string.
-inline const char* filename_only(const char* path) noexcept {
+/// A null path gives an empty string (FR-6).
+[[nodiscard]] inline const char* filename_only(const char* path) noexcept {
     if (path == nullptr) {
         return "";
     }
@@ -194,233 +134,14 @@ inline const char* filename_only(const char* path) noexcept {
     return candidate != nullptr ? std::next(candidate) : path;
 }
 
-namespace detail {
-
-/// A double's exponent bits. NaN and infinity are classified by bit pattern
-/// because a fast-math unit folds isnan and isinf away and clang warns on them
-/// even where no float is logged.
-inline constexpr std::uint64_t DOUBLE_EXPONENT = 0x7FF0'0000'0000'0000ULL;
-/// A double's mantissa bits.
-inline constexpr std::uint64_t DOUBLE_MANTISSA = 0x000F'FFFF'FFFF'FFFFULL;
-
-/// Whether `value` is a NaN, by its bit pattern.
-inline bool is_nan(double value) {
-    const auto bits = std::bit_cast<std::uint64_t>(value);
-    return (bits & DOUBLE_EXPONENT) == DOUBLE_EXPONENT &&
-           (bits & DOUBLE_MANTISSA) != 0U;
-}
-
-/// Whether `value` is an infinity of either sign, by its bit pattern.
-inline bool is_inf(double value) {
-    const auto bits = std::bit_cast<std::uint64_t>(value);
-    return (bits & DOUBLE_EXPONENT) == DOUBLE_EXPONENT &&
-           (bits & DOUBLE_MANTISSA) == 0U;
-}
-
-/// Whether IEEE floating-point semantics hold in this unit (FR-5). Dependent on
-/// the logged type, so its static_assert fires only where a float is logged.
-template <typename T>
-inline constexpr bool IEEE_FLOAT_SEMANTICS =
-#if defined(__FAST_MATH__) ||                                  \
-    (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__) || \
-    defined(__ASSOCIATIVE_MATH__) || defined(__NO_SIGNED_ZEROS__)
-    sizeof(T) == 0;
-#else
-    sizeof(T) != 0;
-#endif
-
-}  // namespace detail
-
-namespace detail {
-
-/// Appends `value` in decimal at `length`, zero-padded to at least
-/// `min_digits`, and advances `length`. Writes nothing past the buffer.
-inline void append_uint(std::span<char> buffer, std::size_t& length,
-                        std::uint64_t value, int min_digits) {
-    // 2^64 - 1 has 20 digits.
-    static constexpr int MAX_DIGITS = 20;
-    std::array<char, MAX_DIGITS> digits{};
-
-    int count = 0;
-    if (value == 0) {
-        digits[0] = '0';
-        count = 1;
-    }
-    while (value != 0 && count < MAX_DIGITS) {
-        digits[static_cast<std::size_t>(count)] = static_cast<char>(
-            '0' + static_cast<int>(value % LOGGING_DECIMAL_RADIX));
-        ++count;
-        value /= LOGGING_DECIMAL_RADIX;
-    }
-
-    while (count < min_digits && count < MAX_DIGITS) {
-        digits[static_cast<std::size_t>(count)] = '0';
-        ++count;
-    }
-
-    while (count > 0 && length < buffer.size()) {
-        --count;
-        buffer[length] = digits[static_cast<std::size_t>(count)];
-        ++length;
-    }
-}
-
-/// What rounding dropped from `product = left * right`, by Dekker's
-/// two-product, which needs no fma or libm call. Valid while no intermediate
-/// overflows, as the fixed range and the [1, 10) normalisation guarantee
-/// (FR-5).
-inline double product_residual(double left, double right, double product) {
-    // 2^27 + 1 splits a 53-bit significand into halves of at most 26 bits, so
-    // each partial product is exact.
-    constexpr double SPLITTER = 134217729.0;
-
-    const double left_split = left * SPLITTER;
-    const double left_high = left_split - (left_split - left);
-    const double left_low = left - left_high;
-    const double right_split = right * SPLITTER;
-    const double right_high = right_split - (right_split - right);
-    const double right_low = right - right_high;
-
-    // Left to right: each partial sum is representable only in this order.
-    return (((left_high * right_high - product) + (left_high * right_low)) +
-            (left_low * right_high)) +
-           (left_low * right_low);
-}
-
-/// The integer nearest `product + residual`, halves away from zero.
-/// \param product the scaled value, rounded to a double.
-/// \param residual what that rounding dropped, from product_residual().
-inline auto correctly_rounded(double product, double residual) {
-    constexpr double ROUNDING_BOUNDARY = 0.5;
-    auto rounded = std::llround(product);
-    // The offset and the residual are compared separately and never summed:
-    // the sum rounds and can land on the boundary. The offset is a whole
-    // multiple of the product's ulp and the residual at most half of one, so
-    // the excess reaches the boundary only when the offset is on it, and then
-    // the residual's sign decides.
-    const double offset = product - static_cast<double>(rounded);
-    if (offset == ROUNDING_BOUNDARY && residual >= 0.0) {
-        ++rounded;
-    } else if (offset == -ROUNDING_BOUNDARY && residual < 0.0) {
-        --rounded;
-    }
-    return rounded;
-}
-
-/// Formats `value` into `buffer` and returns what it wrote (FR-5). The digits
-/// are correctly rounded inside [FLOAT_FIXED_MIN, FLOAT_FIXED_MAX) and
-/// approximate outside it. `buffer` must hold at least FLOAT_FORMAT_MAX
-/// characters; a shorter one yields an empty view and not a prefix.
-inline std::string_view format_float(double value, std::span<char> buffer) {
-    if (buffer.size() < FLOAT_FORMAT_MAX) {
-        return {};
-    }
-
-    std::size_t length = 0;
-    const auto put = [&](char character) {
-        if (length < buffer.size()) {
-            buffer[length] = character;
-            ++length;
-        }
-    };
-    const auto put_all = [&](std::string_view text) {
-        for (const char character : text) {
-            put(character);
-        }
-    };
-
-    // NaN carries no sign worth reporting.
-    if (is_nan(value)) {
-        put_all("nan");
-        return {buffer.data(), length};
-    }
-    // Sign from signbit and not a comparison, so negative zero keeps it.
-    if (std::signbit(value)) {
-        put('-');
-    }
-    double magnitude = std::fabs(value);
-    if (is_inf(magnitude)) {
-        put_all("inf");
-        return {buffer.data(), length};
-    }
-
-    const bool use_exponent =
-        magnitude != 0.0 &&
-        (magnitude >= FLOAT_FIXED_MAX || magnitude < FLOAT_FIXED_MIN);
-    int exponent = 0;
-    if (use_exponent) {
-        // Normalise into [1, 10). A double's decimal exponent spans about -324
-        // to 308, so neither loop runs more than ~324 times.
-        while (magnitude >= static_cast<double>(LOGGING_DECIMAL_RADIX)) {
-            magnitude /= static_cast<double>(LOGGING_DECIMAL_RADIX);
-            ++exponent;
-        }
-        while (magnitude < 1.0) {
-            magnitude *= static_cast<double>(LOGGING_DECIMAL_RADIX);
-            --exponent;
-        }
-    }
-
-    // std::llround and not a cast of (x + 0.5): the addition is inexact for
-    // some x.
-    // `magnitude` is non-negative, so the cast of `rounded` to std::uint64_t
-    // below is exact.
-    const auto scale = static_cast<std::uint64_t>(FLOAT_DECIMAL_SCALE);
-    const double product = magnitude * FLOAT_DECIMAL_SCALE;
-    const auto rounded = correctly_rounded(
-        product, product_residual(magnitude, FLOAT_DECIMAL_SCALE, product));
-
-    auto scaled = static_cast<std::uint64_t>(rounded);
-
-    // A carry from 9.9999995 to 10.000000 leaves [1, 10) and would print two
-    // integer digits.
-    if (use_exponent &&
-        scaled >= static_cast<std::uint64_t>(LOGGING_DECIMAL_RADIX) * scale) {
-        scaled /= LOGGING_DECIMAL_RADIX;
-        ++exponent;
-    }
-
-    append_uint(buffer, length, scaled / scale, 1);
-    put('.');
-    append_uint(buffer, length, scaled % scale, FLOAT_DECIMAL_DIGITS);
-
-    if (use_exponent) {
-        put('e');
-        put(exponent < 0 ? '-' : '+');
-        const auto magnitude_of_exponent =
-            static_cast<std::uint64_t>(exponent < 0 ? -exponent : exponent);
-        // At least two digits, as printf does; a three-digit exponent widens.
-        append_uint(buffer, length, magnitude_of_exponent, 2);
-    }
-
-    return {buffer.data(), length};
-}
-
-/// View of `data` up to its first NUL or `capacity` bytes. It reads no further,
-/// so an array with no terminator is safe (FR-4).
-inline std::string_view bounded_view(const char* data,
-                                     std::size_t capacity) noexcept {
-    if (data == nullptr || capacity == 0) {
-        return {};
-    }
-    const void* terminator = std::memchr(data, '\0', capacity);
-    const std::size_t length =
-        terminator != nullptr ? static_cast<std::size_t>(
-                                    static_cast<const char*>(terminator) - data)
-                              : capacity;
-    return {data, length};
-}
-
-}  // namespace detail
-
 /// Runtime log level, shared by every translation unit (default Level::INFO).
-Level get_level() noexcept;
+[[nodiscard]] Level get_level() noexcept;
 /// Sets the runtime level without applying the compile-time ceiling (OR-3).
 void set_level(Level level) noexcept;
 
 /// Whether `level` passes the runtime level alone, not the ceiling (OR-2).
 /// PICO_LOG_ENABLED_<LEVEL> checks both.
-inline bool is_enabled(Level level) noexcept {
+[[nodiscard]] inline bool is_enabled(Level level) noexcept {
     return static_cast<int>(level) <= static_cast<int>(get_level());
 }
 
@@ -428,74 +149,10 @@ inline bool is_enabled(Level level) noexcept {
 /// alive until it is replaced. Replacing a sink while another context is inside
 /// the old one's write() is not synchronised (CR-2), so install sinks during
 /// start-up, before another context logs.
-Sink* get_sink() noexcept;
-/// Installs the global sink, or restores StderrSink with nullptr. The lifetime
-/// and concurrency rules of get_sink() are not enforced here.
-void set_sink(Sink* sink) noexcept;
-
-namespace detail {
-
-/// Formats "YYYY-MM-DD HH:MM:SS.mmm" local time into `buffer` and returns what
-/// it wrote. `buffer` must hold at least TIMESTAMP_BUFFER_SIZE bytes; a shorter
-/// one, or a clock the platform cannot convert to local time, yields an empty
-/// view (FR-8). Allocates nothing.
-inline std::string_view format_timestamp(std::span<char> buffer) {
-    if (buffer.size() < TIMESTAMP_BUFFER_SIZE) {
-        return {};
-    }
-
-    const auto current_time_point = std::chrono::system_clock::now();
-    const auto current_time_seconds =
-        std::chrono::system_clock::to_time_t(current_time_point);
-    std::tm local_tm{};
-
-    // A failed conversion leaves local_tm zeroed, which would print as a 1900
-    // date (FR-8).
-    bool have_local_time = false;
-#if defined(_WIN32)
-    have_local_time = localtime_s(&local_tm, &current_time_seconds) == 0;
-#else
-    have_local_time = localtime_r(&current_time_seconds, &local_tm) != nullptr;
-#endif
-    if (!have_local_time) {
-        return {};
-    }
-
-    // strftime returns 0 with unspecified buffer contents when the text does
-    // not fit, so nothing may be read on 0.
-    const std::size_t seconds_length = std::strftime(
-        buffer.data(), buffer.size(), "%Y-%m-%d %H:%M:%S", &local_tm);
-    if (seconds_length == 0) {
-        return {};
-    }
-
-    // A time_point before the epoch gives a negative remainder; fold it into
-    // [0, 1000).
-    const auto raw_milliseconds =
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            current_time_point.time_since_epoch())
-            .count() %
-        LOGGING_MILLISECONDS_PER_SECOND;
-    const int millisecond_component = static_cast<int>(
-        raw_milliseconds < 0
-            ? raw_milliseconds + LOGGING_MILLISECONDS_PER_SECOND
-            : raw_milliseconds);
-
-    // ".mmm", emitted digit by digit and not through snprintf (AR-1).
-    std::size_t length = seconds_length;
-    if (buffer.size() - length < TIMESTAMP_FRACTION_SIZE) {
-        return {buffer.data(), length};
-    }
-    buffer[length++] = '.';
-    for (int divisor = LOGGING_MILLISECONDS_PER_SECOND / LOGGING_DECIMAL_RADIX;
-         divisor > 0; divisor /= LOGGING_DECIMAL_RADIX) {
-        buffer[length++] = static_cast<char>(
-            '0' + ((millisecond_component / divisor) % LOGGING_DECIMAL_RADIX));
-    }
-    return {buffer.data(), length};
-}
-
-}  // namespace detail
+[[nodiscard]] ISink* get_sink() noexcept;
+/// Installs the global sink, or restores StderrSink with nullptr (OR-5). The
+/// lifetime and concurrency rules of get_sink() are not enforced here.
+void set_sink(ISink* sink) noexcept;
 
 /// Digits in the widest std::source_location line number.
 inline constexpr std::size_t LINE_NUMBER_DIGITS_MAX =
@@ -513,7 +170,7 @@ inline constexpr std::size_t LOCATION_SUFFIX_SIZE = LOCATION_SEPARATOR.size() +
 
 /// The widest header less its file name. Every other field is bounded, so the
 /// file name is the only one that can be cut (BR-4).
-constexpr std::size_t log_header_fixed_max() {
+[[nodiscard]] constexpr std::size_t log_header_fixed_max() {
     std::size_t widest_color = 0;
     std::size_t widest_label = 0;
     for (const Level level : {Level::NONE, Level::ERR, Level::WARN, Level::INFO,
@@ -650,7 +307,7 @@ class LogLine {
         }
     }
 
-    static bool is_printable(char ch) {
+    [[nodiscard]] static bool is_printable(char ch) {
         const auto byte = static_cast<unsigned char>(ch);
         return byte >= FIRST_PRINTABLE && byte != DELETE_BYTE && ch != '\\';
     }
@@ -713,6 +370,7 @@ class LogLine {
         if (truncated_) {
             return;
         }
+        // A message of exactly the capacity is not cut (BR-3).
         if (str.size() <= buffer_.remaining()) {
             buffer_.append(str);
             return;
@@ -746,7 +404,7 @@ class LogLine {
     }
 
     void flush_and_finalize() {
-        Sink* sink = get_sink();
+        ISink* sink = get_sink();
         if (sink == nullptr) {
             return;
         }
@@ -909,7 +567,7 @@ static_assert(!std::is_move_assignable_v<LogLine>,
 //     if (ready) PICO_LOG_INFO << "up"; else recover();
 //
 // binds `recover()` to `if (ready)`, because the inner `if constexpr` already
-// has an `else`.
+// has an `else` (OR-7).
 //
 // One macro per level and no shared helper, which would add an internal name
 // to every consumer's global namespace.
@@ -950,30 +608,30 @@ static_assert(!std::is_move_assignable_v<LogLine>,
 
 /// Both filters for Level::ERR, as one expression for guarding expensive work.
 /// Macros and not a function, as the ceiling is (OR-2).
-#define PICO_LOG_ENABLED_ERR                         \
+#define PICO_LOG_ENABLED_ERROR                       \
     (static_cast<int>(::pico_logging::Level::ERR) <= \
          PICO_LOGGING_EFFECTIVE_LEVEL &&             \
      ::pico_logging::is_enabled(::pico_logging::Level::ERR))
 
-/// Both filters for Level::WARN. See PICO_LOG_ENABLED_ERR.
+/// Both filters for Level::WARN. See PICO_LOG_ENABLED_ERROR.
 #define PICO_LOG_ENABLED_WARN                         \
     (static_cast<int>(::pico_logging::Level::WARN) <= \
          PICO_LOGGING_EFFECTIVE_LEVEL &&              \
      ::pico_logging::is_enabled(::pico_logging::Level::WARN))
 
-/// Both filters for Level::INFO. See PICO_LOG_ENABLED_ERR.
+/// Both filters for Level::INFO. See PICO_LOG_ENABLED_ERROR.
 #define PICO_LOG_ENABLED_INFO                         \
     (static_cast<int>(::pico_logging::Level::INFO) <= \
          PICO_LOGGING_EFFECTIVE_LEVEL &&              \
      ::pico_logging::is_enabled(::pico_logging::Level::INFO))
 
-/// Both filters for Level::DBG. See PICO_LOG_ENABLED_ERR.
-#define PICO_LOG_ENABLED_DBG                         \
+/// Both filters for Level::DBG. See PICO_LOG_ENABLED_ERROR.
+#define PICO_LOG_ENABLED_DEBUG                       \
     (static_cast<int>(::pico_logging::Level::DBG) <= \
          PICO_LOGGING_EFFECTIVE_LEVEL &&             \
      ::pico_logging::is_enabled(::pico_logging::Level::DBG))
 
-/// Both filters for Level::TRACE. See PICO_LOG_ENABLED_ERR.
+/// Both filters for Level::TRACE. See PICO_LOG_ENABLED_ERROR.
 #define PICO_LOG_ENABLED_TRACE                         \
     (static_cast<int>(::pico_logging::Level::TRACE) <= \
          PICO_LOGGING_EFFECTIVE_LEVEL &&               \

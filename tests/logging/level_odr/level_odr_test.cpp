@@ -1,30 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Links two translation units compiled at different ceilings and checks that
-// each behaves as it was compiled.
-// OR-2
+// each behaves as it was compiled (OR-2).
 
 #include <string>
-#include <string_view>
 
 #include <gtest/gtest.h>
 
 #include "level_units.hpp"
 #include "pico_logging/logging/logging.hpp"
-#include "pico_logging/logging/sinks.hpp"
+#include "pico_logging/testing/capture_sink.hpp"
 
 namespace {
 
-class CaptureSink : public pico_logging::Sink {
-   public:
-    void write(std::string_view text) override { buffer_.append(text); }
-
-    [[nodiscard]] const std::string& str() const { return buffer_; }
-
-    void clear() { buffer_.clear(); }
-
-   private:
-    std::string buffer_;
-};
+using pico_logging::testing::CaptureSink;
 
 class LevelOdrTest : public ::testing::Test {
    protected:

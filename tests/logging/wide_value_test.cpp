@@ -2,8 +2,7 @@
 // A value the 64-bit and double paths cannot hold does not render as a
 // different value. Built with GNU extensions, CMake's default, because only
 // there is a 128-bit integer an integral type; under strict C++20 it takes the
-// placeholder without reaching the integer path.
-// FR-3
+// placeholder without reaching the integer path (FR-3).
 #include <cstddef>
 #include <limits>
 #include <string>
@@ -12,25 +11,12 @@
 #include <gtest/gtest.h>
 
 #include "pico_logging/logging/logging.hpp"
-#include "pico_logging/logging/sinks.hpp"
 #include "pico_logging/testing/capture_sink.hpp"
+#include "sink_guard.hpp"
 
 namespace {
 
 using pico_logging::testing::CaptureSink;
-
-struct SinkGuard {
-    explicit SinkGuard(pico_logging::Sink* sink) {
-        pico_logging::set_sink(sink);
-    }
-
-    ~SinkGuard() { pico_logging::set_sink(nullptr); }
-
-    SinkGuard(const SinkGuard&) = delete;
-    SinkGuard& operator=(const SinkGuard&) = delete;
-    SinkGuard(SinkGuard&&) = delete;
-    SinkGuard& operator=(SinkGuard&&) = delete;
-};
 
 TEST(WideValueTest, AnIntegerWiderThan64BitsRendersAsAPlaceholder) {
 #ifdef __SIZEOF_INT128__

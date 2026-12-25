@@ -8,9 +8,9 @@ tier lives separately in `tests/device/`.
 ## `ar2_heap_watermark`
 
 This rig settles whether the log path through `StderrSink` reaches the
-allocator. `measurements.md` beside it describes the method and records each
-result with its conditions, including the run on 0.2.0. If the libc, its stdio
-buffering or the SDK version changes, re-run it and do not assume a result.
+allocator. `run-record.md` beside it describes the method and records each
+result with its conditions. If the libc, its stdio buffering or the SDK version
+changes, re-run it and do not assume a result.
 
 ```sh
 PICO_SDK_PATH=/path/to/pico-sdk \
@@ -59,5 +59,5 @@ PICO_SDK_PATH=/path/to/pico-sdk \
 cmake --build build-device-uart --target cr4_ring_sink_costs
 ```
 
-`measurements.md` describes the run and records each result with its
-conditions, including the run on 0.2.0.
+`run-record.md` describes the run and records each result with its
+conditions.

@@ -2,7 +2,7 @@
 #pragma once
 
 /// \file capture_sink.hpp
-/// A Sink that records what was logged, for tests to assert on (FR-9, FR-10,
+/// An ISink that records what was logged, for tests to assert on (FR-9, FR-10,
 /// FR-11). It allocates freely (AR-4).
 ///
 /// `allocation_test.cpp` and the firmware probe keep their own sinks: one needs
@@ -19,7 +19,7 @@ namespace pico_logging::testing {
 
 /// Records every line written to it, whole and in order, as copies: the view it
 /// is handed does not survive the call (FR-9).
-class CaptureSink final : public Sink {
+class CaptureSink final : public ISink {
    public:
     /// Records one line, never truncating or dropping it.
     ///

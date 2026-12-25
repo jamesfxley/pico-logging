@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+// RingSink's queue on the host: what a full ring and an oversized line do, how
+// the producer lock is used, and producers running against a consumer. The same
+// file is built a second time under ThreadSanitizer.
 #include "pico_logging/logging/ring_sink.hpp"
 
 #include <atomic>
@@ -55,7 +58,7 @@ class RecordingLock {
 // to reproduce its body or repeats or reorders a sequence number.
 constexpr std::size_t CONCURRENT_BODY = 200;
 
-std::string concurrent_line(int producer, int sequence) {
+[[nodiscard]] std::string concurrent_line(int producer, int sequence) {
     std::string line =
         std::to_string(producer) + ":" + std::to_string(sequence) + ":";
     for (std::size_t i = 0; i < CONCURRENT_BODY; ++i) {
@@ -69,7 +72,7 @@ std::string concurrent_line(int producer, int sequence) {
 }
 
 // A non-negative decimal integer, or nothing if `text` is not one.
-std::optional<int> parse_index(std::string_view text) {
+[[nodiscard]] std::optional<int> parse_index(std::string_view text) {
     constexpr int RADIX = 10;
     if (text.empty() || text.size() > 9) {
         return std::nullopt;
@@ -91,9 +94,9 @@ using StreamFault = std::optional<std::string>;
 // `producers` producers: every line is one offered, byte for byte; each
 // producer's sequence numbers strictly increase; forwarded plus dropped equals
 // offered.
-StreamFault check_stream(const std::vector<std::string>& lines,
-                         std::uint32_t dropped, int producers,
-                         int per_producer) {
+[[nodiscard]] StreamFault check_stream(const std::vector<std::string>& lines,
+                                       std::uint32_t dropped, int producers,
+                                       int per_producer) {
     std::vector<int> last(static_cast<std::size_t>(producers), -1);
     for (const std::string& line : lines) {
         const std::string_view view(line);
@@ -135,7 +138,7 @@ StreamFault check_stream(const std::vector<std::string>& lines,
 // Runs `producers` threads and one consumer draining until they finish, and
 // returns the check's verdict.
 template <typename Lock>
-StreamFault run_concurrently(int producers, int per_producer) {
+[[nodiscard]] StreamFault run_concurrently(int producers, int per_producer) {
     CaptureSink target;
     Lock lock;
     pico_logging::RingSink<8, Lock> ring(target, lock);
@@ -167,7 +170,7 @@ StreamFault run_concurrently(int producers, int per_producer) {
 
 }  // namespace
 
-// CR-4, FR-2
+// drain() forwards whole lines, oldest first (CR-4, FR-2).
 TEST(RingSinkTest, ForwardsQueuedLinesInOrderOnDrain) {
     CaptureSink target;
     std::mutex lock;
@@ -190,7 +193,7 @@ TEST(RingSinkTest, ForwardsQueuedLinesInOrderOnDrain) {
     EXPECT_EQ(ring.dropped(), 0U);
 }
 
-// CR-4
+// An empty ring forwards nothing and leaves the target alone (CR-4).
 TEST(RingSinkTest, DrainOfAnEmptyRingIsANoOp) {
     CaptureSink target;
     std::mutex lock;
@@ -201,8 +204,8 @@ TEST(RingSinkTest, DrainOfAnEmptyRingIsANoOp) {
     EXPECT_EQ(target.flushes(), 0U);
 }
 
-// The index wraps at the slot count, and a drained slot becomes reusable.
-// AR-4
+// The index wraps at the slot count, and a drained slot becomes reusable
+// (AR-4).
 TEST(RingSinkTest, IndicesWrapAndDrainedSlotsAreReused) {
     CaptureSink target;
     constexpr std::size_t SLOTS = 3;
@@ -222,8 +225,8 @@ TEST(RingSinkTest, IndicesWrapAndDrainedSlotsAreReused) {
     EXPECT_EQ(ring.size(), 0U);
 }
 
-// A full ring drops whole lines and never forwards a partial one.
-// BR-5, OR-6, AR-4
+// A full ring drops whole lines and never forwards a partial one
+// (BR-5, OR-6, AR-4).
 TEST(RingSinkTest, AFullRingDropsWholeLinesAndCountsThem) {
     CaptureSink target;
     constexpr std::size_t SLOTS = 2;
@@ -251,8 +254,7 @@ TEST(RingSinkTest, AFullRingDropsWholeLinesAndCountsThem) {
     EXPECT_EQ(ring.dropped(), 2U);
 }
 
-// A line longer than a slot is dropped and not truncated.
-// BR-5, OR-6
+// A line longer than a slot is dropped and not truncated (BR-5, OR-6).
 TEST(RingSinkTest, AnOversizedLineIsDroppedRatherThanTruncated) {
     CaptureSink target;
     std::mutex lock;
@@ -275,8 +277,7 @@ TEST(RingSinkTest, AnOversizedLineIsDroppedRatherThanTruncated) {
 }
 
 // A whole line goes in and the same whole line comes out, byte for byte,
-// including a line at exactly the capacity of a slot.
-// BR-5
+// including a line at exactly the capacity of a slot (BR-5).
 TEST(RingSinkTest, LinesRoundTripUnchanged) {
     CaptureSink target;
     std::mutex lock;
@@ -293,8 +294,7 @@ TEST(RingSinkTest, LinesRoundTripUnchanged) {
 }
 
 // Every write() takes the lock exactly once, drops included; drain() never
-// does.
-// CR-4
+// does (CR-4).
 TEST(RingSinkTest, EveryWriteTakesTheProducerLockOnceAndDrainNever) {
     CaptureSink target;
     RecordingLock lock;
@@ -312,8 +312,7 @@ TEST(RingSinkTest, EveryWriteTakesTheProducerLockOnceAndDrainNever) {
     EXPECT_EQ(lock.locks(), 3);
 }
 
-// The stream check reports each fault it exists to find.
-// CR-4
+// The stream check reports each fault it exists to find (CR-4).
 TEST(RingSinkTest, TheStreamCheckRejectsEachFault) {
     const std::string first = concurrent_line(0, 0);
     const std::string second = concurrent_line(0, 1);
@@ -331,8 +330,7 @@ TEST(RingSinkTest, TheStreamCheckRejectsEachFault) {
 }
 
 // Several producers and one consumer. Every line comes out whole, once, in its
-// producer's order, and whatever did not was counted.
-// CR-4, OR-6
+// producer's order, and whatever did not was counted (CR-4, OR-6).
 TEST(RingSinkTest, SurvivesConcurrentProducersAndAConsumer) {
     constexpr int PRODUCERS = 3;
     constexpr int PER_PRODUCER = 20000;

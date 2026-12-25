@@ -1,4 +1,4 @@
-# AR-2: does the log path through `StderrSink` allocate?
+# Device run record
 
 These are observations and not requirements. The specification states gates;
 the numbers a gate was set from live here, with the conditions that produced
@@ -8,8 +8,11 @@ out of date and breaks no promise.
 Re-measure by rebuilding the run below. A number without its build type and
 toolchain cannot be compared against anything.
 
-The rig is `ar2_heap_watermark.cpp` beside this file; `README.md` says how
-to build, flash and read it.
+The method of each measurement comes first, then one section for each release
+measured. The rigs are `ar2_heap_watermark.cpp` and `cr4_ring_sink_costs.cpp`
+beside this file; `README.md` says how to build, flash and read them.
+
+## Does the log path through `StderrSink` allocate?
 
 An image linking `StderrSink` links an allocator, and under the SDK's default
 stdio the log path does not reach it (AR-2). That second half turns on the
@@ -38,35 +41,7 @@ A result is a property of its configuration, not of `StderrSink` in the
 abstract. A build whose `stderr` is fully buffered would allocate a buffer on
 first write.
 
-## The AR-2 device run
-
-| Condition | Value |
-|---|---|
-| Date | 2026-12-09 |
-| pico-logging | 0.2.0; the library and bench sources are those of the commit that adds this record |
-| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
-| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz |
-| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
-| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
-| Build type | `Release` |
-| Stdio | USB alone |
-| Sink | the default `StderrSink` |
-| Image | `ar2_heap_watermark.uf2`, built as `README.md` says |
-
-The first report captured whole (`BUFSIZ=1024`, burst of 500, control
-`malloc(1024)`):
-
-| Sample since baseline | `_malloc_r` calls | Bytes | `uordblks` | Break |
-|---|---|---|---|---|
-| Baseline, before any log | 0 | 0 | 1100 | `0x20004000` |
-| After one `StderrSink` line | 0 | 0 | 1100 | `0x20004000` |
-| After the burst | 0 | 0 | 1100 | `0x20004000` |
-| After the control `malloc` | 1 | 1024 | 2132 | `0x20005000` |
-
-Result: the log path through `StderrSink` reached `_malloc_r` 0 times across
-501 lines, and the control moved every column, so the zero is a measurement.
-
-## The image inspection
+### The image inspection
 
 The first half of the claim is that linking `StderrSink` links newlib stdio, and
 that the stream set-up it brings calls the allocator (AR-2). It is settled
@@ -78,16 +53,6 @@ calls no `printf`, so `StderrSink` is linked only as the default sink and is
 the only route by which stdio can arrive. Both device rigs beside this record
 call `printf` and cannot separate the two.
 
-| Condition | Value |
-|---|---|
-| Date | 2026-12-09 |
-| pico-logging | 0.2.0; the library sources are those of the commit that adds this record |
-| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
-| Pico SDK | 2.3.0 |
-| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`, newlib 4.6.0.20260123) |
-| Build type | `Release`, `PICO_BOARD=pico2_w` |
-| Image | `build-firmware/tests/firmware/pico_logging_log_probe.elf`, from `python3 dev.py build --tree firmware` |
-
 ```sh
 ELF=build-firmware/tests/firmware/pico_logging_log_probe.elf
 arm-none-eabi-nm -C "$ELF" | grep -c StderrSink
@@ -96,23 +61,7 @@ arm-none-eabi-objdump -d --no-show-raw-insn "$ELF" |
     awk '/<__smakebuf_r>:/ {p = 1} p && /^$/ {exit} p' | grep -E 'bl\s'
 ```
 
-| Step | Result |
-|---|---|
-| `StderrSink` symbols linked | yes |
-| `printf` linked | no |
-| `__swsetup_r` present | yes |
-| `__smakebuf_r` present | yes |
-| `__smakebuf_r` calls | `_fstat_r`, `_malloc_r` twice, `_isatty_r` |
-
-Result: an image linking `StderrSink`, and logging through a different sink,
-links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`.
-
----
-
-# AR-5 and CR-4: what a log statement costs the context it runs in
-
-These are observations and not requirements, on the same terms as the section
-above.
+## What does a log statement cost the context it runs in?
 
 A log statement reaches a bounded depth into the stack (AR-5), and the producer
 lock is held with interrupts masked (CR-4). Both are figures a consumer sizes
@@ -153,7 +102,103 @@ that excursion (AR-5). Stdio over RTT or semihosting is not covered.
 The rig counts one dropped line in each run: the five `RingSink` statements run
 with interrupts masked and nothing draining, into a four-slot ring.
 
-## The AR-5 and CR-4 device run
+## Does the timestamp path take a lock?
+
+The producer can be an interrupt handler (CR-4). Everything before
+`sink->write()` runs in that context, and `format_timestamp` is the first thing
+on it, so the question CR-3 asks of `std::fwrite` has to be asked of
+`localtime_r` and `strftime` too.
+
+Unlike the AR-2 device run, this is settled without a board. The answer is a
+property of the libc that gets linked, and it is visible in the toolchain's own
+archives, which is admissible where reading newlib's sources is not. It is also
+the more useful form: it can be re-derived for any toolchain in a few seconds,
+where a device run answers for one board and one SDK.
+
+The archive steps inspect the toolchain's own `libg.a` and do not depend on a
+build type. The linked-image steps inspect the CR-4 rig above, which is the
+configuration a consumer logging through a `RingSink` builds.
+
+### Re-deriving it
+
+Which libc objects reference the TZ lock:
+
+```sh
+LIB=/usr/lib/arm-none-eabi/newlib/thumb/v8-m.main+fp/softfp/libg.a
+arm-none-eabi-nm -A "$LIB" | grep -E 'lcltime_r|strftime' | grep __tz_lock
+```
+
+What `__tz_lock` and the clock read resolve to once linked:
+
+```sh
+ELF=build-device/cr4_ring_sink_costs.elf
+arm-none-eabi-nm "$ELF" | grep -E ' (__tz_lock|__retarget_lock_acquire|_gettimeofday|time_us_64)$'
+arm-none-eabi-objdump -d --start-address=<addr> --stop-address=<addr+0x30> "$ELF"
+```
+
+And, for a newlib built with retargetable locking, what the port supplies:
+
+```sh
+arm-none-eabi-ar x "$LIB" libc_a-tzlock.o
+arm-none-eabi-objdump -d libc_a-tzlock.o
+arm-none-eabi-ar x "$LIB" libc_a-lock.o
+arm-none-eabi-objdump -d libc_a-lock.o
+```
+
+## 0.2.0
+
+### Allocation through the default sink
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library and bench sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
+| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz |
+| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Build type | `Release` |
+| Stdio | USB alone |
+| Sink | the default `StderrSink` |
+| Image | `ar2_heap_watermark.uf2`, built as `README.md` says |
+
+The first report captured whole (`BUFSIZ=1024`, burst of 500, control
+`malloc(1024)`):
+
+| Sample since baseline | `_malloc_r` calls | Bytes | `uordblks` | Break |
+|---|---|---|---|---|
+| Baseline, before any log | 0 | 0 | 1100 | `0x20004000` |
+| After one `StderrSink` line | 0 | 0 | 1100 | `0x20004000` |
+| After the burst | 0 | 0 | 1100 | `0x20004000` |
+| After the control `malloc` | 1 | 1024 | 2132 | `0x20005000` |
+
+Result: the log path through `StderrSink` reached `_malloc_r` 0 times across
+501 lines, and the control moved every column, so the zero is a measurement.
+
+### Image inspection
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-09 |
+| pico-logging | 0.2.0; the library sources are those of the commit that adds this record |
+| emb-util | 0.2.0 at `196bd986`, fetched through the pinned dependency |
+| Pico SDK | 2.3.0 |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`, newlib 4.6.0.20260123) |
+| Build type | `Release`, `PICO_BOARD=pico2_w` |
+| Image | `build-firmware/tests/firmware/pico_logging_log_probe.elf`, from `python3 dev.py build --tree firmware` |
+
+| Step | Result |
+|---|---|
+| `StderrSink` symbols linked | yes |
+| `printf` linked | no |
+| `__swsetup_r` present | yes |
+| `__smakebuf_r` present | yes |
+| `__smakebuf_r` calls | `_fstat_r`, `_malloc_r` twice, `_isatty_r` |
+
+Result: an image linking `StderrSink`, and logging through a different sink,
+links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`.
+
+### Stack depth and lock hold
 
 | Condition | Value |
 |---|---|
@@ -190,23 +235,7 @@ AR-5's 1,792, and the control frame was observed at 512 or more in every run.
 (10.9 µs at 150 MHz) for a 513-byte line, and the 10 µs control was
 observed in every run.
 
----
-
-# CR-5: does the timestamp path take a lock?
-
-These are observations and not requirements, on the same terms as the section
-above.
-
-The producer can be an interrupt handler (CR-4). Everything before
-`sink->write()` runs in that context, and `format_timestamp` is the first thing
-on it, so the question CR-3 asks of `std::fwrite` has to be asked of
-`localtime_r` and `strftime` too.
-
-Unlike the AR-2 device run, this is settled without a board. The answer is a
-property of the libc that gets linked, and it is visible in the toolchain's own
-archives, which is admissible where reading newlib's sources is not. It is also
-the more useful form: it can be re-derived for any toolchain in a few seconds,
-where a device run answers for one board and one SDK.
+### Timestamp lock
 
 | Condition | Value |
 |---|---|
@@ -214,39 +243,7 @@ where a device run answers for one board and one SDK.
 | Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
 | Pico SDK | 2.3.0 |
 | Multilib | `thumb/v8-m.main+fp/softfp` (RP2350) |
-| Linked image | `build-device/cr4_ring_sink_costs.elf`, `Release`, stdio over USB, the image of the AR-5 and CR-4 device run above, with emb-util 0.2.0 at `196bd986` |
-
-The archive steps inspect the toolchain's own `libg.a` and do not depend on a
-build type. The linked-image steps inspect the CR-4 rig above, which is the
-configuration a consumer logging through a `RingSink` builds.
-
-## Re-deriving it
-
-Which libc objects reference the TZ lock:
-
-```sh
-LIB=/usr/lib/arm-none-eabi/newlib/thumb/v8-m.main+fp/softfp/libg.a
-arm-none-eabi-nm -A "$LIB" | grep -E 'lcltime_r|strftime' | grep __tz_lock
-```
-
-What `__tz_lock` and the clock read resolve to once linked:
-
-```sh
-ELF=build-device/cr4_ring_sink_costs.elf
-arm-none-eabi-nm "$ELF" | grep -E ' (__tz_lock|__retarget_lock_acquire|_gettimeofday|time_us_64)$'
-arm-none-eabi-objdump -d --start-address=<addr> --stop-address=<addr+0x30> "$ELF"
-```
-
-And, for a newlib built with retargetable locking, what the port supplies:
-
-```sh
-arm-none-eabi-ar x "$LIB" libc_a-tzlock.o
-arm-none-eabi-objdump -d libc_a-tzlock.o
-arm-none-eabi-ar x "$LIB" libc_a-lock.o
-arm-none-eabi-objdump -d libc_a-lock.o
-```
-
-## Result
+| Linked image | `build-device/cr4_ring_sink_costs.elf`, `Release`, stdio over USB, the image of the stack depth and lock hold run above, with emb-util 0.2.0 at `196bd986` |
 
 | Step | Result |
 |---|---|

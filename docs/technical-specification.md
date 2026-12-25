@@ -19,9 +19,8 @@ Code and tests that implement and exercise a requirement cite its ID.
 | | |
 |---|---|
 | Targets | The host (GCC/Clang, hosted libc) and RP2350 freestanding cross builds. The same translation units serve both; there is no firmware-conditional code. An RP2040 board fails at configure (AR-6); a build for it is FW-1. |
-| Language | C++20. |
-| Public surface | `namespace pico_logging`, headers under the `pico_logging/` prefix. Three consumer-facing targets: `pico_logging::core`, the INTERFACE umbrella a consumer links; `pico_logging::logging`, the compiled module it carries, linkable alone; and `pico_logging::testing`, the header-only capture sink a consumer's own suite asserts against, which is host-only and not created in a firmware build. `pico_logging_strict` is exported as an artefact of `install(EXPORT)` and is not one a consumer links. |
-| Out of scope | Log routing, rotation, any persistence, and filtering by category or subsystem. A consumer's `Sink` is the seam where those belong, and implementing one is the consumer's job. Per-module levels in the library itself are FW-2. |
+| Public surface | `namespace pico_logging`, headers under the `pico_logging/` prefix. Three consumer-facing targets: `pico_logging::core`, the INTERFACE umbrella a consumer links; `pico_logging::logging`, the compiled module it carries, linkable alone, whose headers do not include the umbrella's; and `pico_logging::testing`, the header-only capture sink a consumer's own suite asserts against, which is host-only and not created in a firmware build. `pico_logging_strict` is exported as an artefact of `install(EXPORT)` and is not one a consumer links. |
+| Out of scope | Log routing, rotation, any persistence, and filtering by category or subsystem. A consumer's `ISink` is the seam where those belong, and implementing one is the consumer's job. Per-module levels in the library itself are FW-2. |
 
 API stability follows
 [EN-06.1](../infra/house/standard/engineering/06-release-and-versioning.md).
@@ -35,7 +34,7 @@ written for that setting.
 ## 2. Architecture requirements (AR)
 
 - **AR-1 — The log path allocates nothing.** From the construction of a
-  `LogLine` to the return of `Sink::write`, the library performs no dynamic
+  `LogLine` to the return of `ISink::write`, the library performs no dynamic
   allocation. The line is staged in a fixed-capacity buffer held by the
   statement's own temporary. Integers are formatted with `std::to_chars` and
   floating point with `detail::format_float` (FR-5), both into fixed stack
@@ -63,7 +62,7 @@ written for that setting.
      `format_timestamp` and remaining `LogLine` code together with the integer
      formatter in `sinks.cpp.o`. The image check above cannot separate these
      from the rest of the link. This check does not see through a libc call,
-     and it covers only the allocating half: a `Sink` implementation is
+     and it covers only the allocating half: an `ISink` implementation is
      polymorphic, and a vtable's deleting-destructor slot references
      `operator delete` whether or not anything allocates.
   4. The printf rule in `src/.clang-tidy` (`bugprone-unsafe-functions` with
@@ -72,9 +71,8 @@ written for that setting.
      toolchain, so it runs on every push to main, every pull request and a
      developer machine, and it reports a reintroduction at the line that caused
      it, not as a symbol in a linked image.
-  5. The AR-2 device run described in `examples/bench/measurements.md` counts
+  5. The AR-2 device run described in `examples/bench/run-record.md` counts
      `_malloc_r` across a burst through the default sink and must observe none.
-     The run is recorded for 0.2.0.
      Every line in the burst formatted a timestamp, so this run is the only
      evidence covering the libc calls `format_timestamp` makes:
      `_tzset_unlocked_r` references `_malloc_r` and `free`, so the allocator is
@@ -94,8 +92,8 @@ written for that setting.
     different questions: a translation unit that reaches the float formatter
     leaves the formatter undefined and not the allocator, so neither fixture
     stands in for the other.
-  - `tests/varargs/printf_rule_control.py` runs the shipped `src/.clang-tidy`
-    over `tests/varargs/varargs_call.cpp.in`, which does call `snprintf`, and
+  - `tests/logging/printf_rule_control.py` runs the shipped `src/.clang-tidy`
+    over `tests/logging/varargs_call.cpp.in`, which does call `snprintf`, and
     asserts that the rule reports it at its line with its reason.
   - That the footprint gate rejects an image over either budget is
     pico-tooling's guarantee, shown by its own suite; here it is a gate run
@@ -131,7 +129,7 @@ written for that setting.
   Counting calls to `_malloc_r` across a burst through the default sink gives
   zero, against a deliberate allocation in the same run that the counter must
   observe. The run and its negative control are described in
-  `examples/bench/measurements.md`, which records the run on 0.2.0.
+  `examples/bench/run-record.md`.
 
   This property depends on the configuration and not on the sink. It holds for
   the stdio a Pico SDK consumer gets by default; a build whose `stderr` is fully
@@ -162,7 +160,7 @@ written for that setting.
   Every buffer a statement uses is a fixed-size array on the logging context's
   own stack (the line buffer, the timestamp, the number scratch), and nothing on
   the path recurses, so the depth is a property of the build and not of the
-  message. A `Sink` implementation shall not log from `write()`: that call is
+  message. An `ISink` implementation shall not log from `write()`: that call is
   made from inside a log statement, and logging there recurses without bound.
   The bound includes the libc calls the timestamp makes, so it is checked by
   measurement on device and not derived by static analysis of this library's
@@ -172,10 +170,9 @@ written for that setting.
   `StderrSink` with stdio over USB CDC or UART. An interrupt handler that logs
   while the main loop is inside a log statement puts two statements and an
   exception frame on the main stack: 3.5 KiB and up to 104 bytes. That exceeds
-  the Pico SDK's default `PICO_STACK_SIZE` of 2 KiB and fits, with about 400
-  bytes to spare, within the 4 KiB of `SCRATCH_Y`, where the SDK places core 0's
-  stack. The bound is checked by measurement on the RP2350, recorded for 0.2.0
-  in `examples/bench/measurements.md`.
+  the Pico SDK's default `PICO_STACK_SIZE` of 2 KiB and fits within the 4 KiB of
+  `SCRATCH_Y`, where the SDK places core 0's stack. The bound is checked by
+  measurement on the RP2350, as `examples/bench/run-record.md` describes.
 
 - **AR-6 — A board without an RP2350 fails at configure.** CR-1's atomics are
   lock-free only where the core has exclusive access, which ARMv6-M lacks, so
@@ -237,7 +234,7 @@ written for that setting.
   reaches libstdc++'s shortest-round-trip path, which calls Ryu's
   fixed-notation renderer and therefore keeps its lookup tables through
   `--gc-sections`. The gate on the second is the probe's flash budget in AR-1;
-  the measurements it was set from are in `tests/firmware/measurements.md`.
+  the measurements it was set from are in `tests/firmware/run-record.md`.
 
   The rendering needs IEEE floating-point semantics. Under `-ffast-math` or
   `-ffinite-math-only` the compiler can assume no infinity or NaN exists, so
@@ -413,7 +410,7 @@ captured line contains is one contract and not one per suite.
   This is a constraint on the image, not a behaviour of this library, and no
   input to the library can make it fail. Whether a given toolchain and SDK meet
   it is re-derived by inspecting the linked image, with the commands in
-  `examples/bench/measurements.md`.
+  `examples/bench/run-record.md`.
 
 ---
 
@@ -481,15 +478,15 @@ captured line contains is one contract and not one per suite.
 Every requirement above maps to the test that establishes it and the criterion
 that test applies (`EN-02.5`).
 
-| ID | Test | Pass criterion |
+| Req | Test(s) | Pass criterion |
 |---|---|---|
-| AR-1 | `allocation_test` (`TheLogPathAllocatesNothing`, `TruncationAllocatesNothing`, `RingSinkQueuesAndDrainsWithoutAllocating`); the `symbols` gate tables `allocation (log probe)` and `heap (log probe objects)` in `pico.toml`; `lint` over `src/` and CTest `pico_logging_printf_rule_refuses_snprintf` and `pico_logging_debug_string_has_no_throw_path` | The counter reads zero across a burst covering every inserter branch and the escaping of a control byte and a backslash; the cross-compiled image defines no `_dtoa_r`/`_Balloc` and the probe's objects reach no allocator; no printf-family call appears in `src/`; the -Og probe objects reference no `__throw_out_of_range_fmt` |
+| AR-1 | `allocation_test` (`TheLogPathAllocatesNothing`, `TruncationAllocatesNothing`, `RingSinkQueuesAndDrainsWithoutAllocating`); the `symbols` gate tables `allocation (log probe)`, `heap (log probe objects)` and `heap (compiled formatter objects)` in `pico.toml`; `lint` over `src/` and CTest `pico_logging_printf_rule_refuses_snprintf` and `pico_logging_debug_string_has_no_throw_path` | The counter reads zero across a burst covering every inserter branch and the escaping of a control byte and a backslash; the cross-compiled image defines no `_dtoa_r`/`_Balloc` and neither the probe's objects nor the compiled module's reach an allocator; no printf-family call appears in `src/`; the -Og probe objects reference no `__throw_out_of_range_fmt` |
 | AR-1 (footprint) | the `footprint` gate table `log probe` in `pico.toml` | The probe's static RAM (allocated sections excluding read-only load images at their LMA, heap and stack reservations) and flash (all `LOAD` sections) each stay inside their budget, so a formatting choice cannot add a step change to either while the allocation gates stay green |
-| AR-1 (gate integrity) | the `[[symbols]]` controls `allocation refuses its fixture` and `heap refuses its fixture` in `pico.toml` (`expect = "refused"`, over `tests/firmware/allocating_fixture.cpp` and `tests/firmware/heap_call_fixture.cpp`); `tests/varargs/printf_rule_control.py` (over `tests/varargs/varargs_call.cpp.in`); `allocation_test` (`TheCounterObservesAnAllocation`) | Each gate **fails**, naming its finding, on an input it must reject, and the host counter does observe an allocation, so a pass from any of them means something |
-| AR-2 | `examples/bench/ar2_heap_watermark.cpp`, run on device; the image inspection recorded with it | Counting calls to `_malloc_r` across a burst through the default sink gives zero, while a deliberate allocation in the same run is observed, so the zero is a measurement and not a dead counter; and the image links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`, re-derived with the commands the record carries. Procedure, and the image inspection's and the device run's 0.2.0 results, in `examples/bench/measurements.md` |
+| AR-1 (gate integrity) | the `[[symbols]]` controls `allocation refuses its fixture` and `heap refuses its fixture` in `pico.toml` (`expect = "refused"`, over `tests/firmware/allocating_fixture.cpp` and `tests/firmware/heap_call_fixture.cpp`); `tests/logging/printf_rule_control.py` (over `tests/logging/varargs_call.cpp.in`); `allocation_test` (`TheCounterObservesAnAllocation`) | Each gate **fails**, naming its finding, on an input it must reject, and the host counter does observe an allocation, so a pass from any of them means something |
+| AR-2 | `examples/bench/ar2_heap_watermark.cpp`, run on device; the image inspection recorded with it | Counting calls to `_malloc_r` across a burst through the default sink gives zero, while a deliberate allocation in the same run is observed, so the zero is a measurement and not a dead counter; and the image links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`, re-derived with the commands the record carries. Procedure and results in `examples/bench/run-record.md` |
 | AR-3 | The compiler, at `src/logging/sinks.cpp` (`constinit const LogState LOG_STATE_STORAGE{}`); `logging_test` sink and level tests | Module state is constant-initialised, so it is reachable before any constructor has run and carries no guard variable. If that stopped holding, every build fails at that line, host and cross alike |
 | AR-4 | `ring_sink_test` (`AFullRingDropsWholeLinesAndCountsThem`, `IndicesWrapAndDrainedSlotsAreReused`) | Capacity is the template parameter and does not grow under load. That every buffer in the module is a fixed-extent array is review-only: no input can make a buffer grow, so what establishes it is reading the declarations |
-| AR-5 | `examples/bench/cr4_ring_sink_costs.cpp`, run on device; the record in `examples/bench/measurements.md` | The deepest of the measured statements (the first in the image, fixed and exponent floats, strings, and a message cut at capacity) reaches no more than 1,792 bytes below its caller in a `Release`, a `Debug` and a `MinSizeRel` build on the RP2350, through a `RingSink` and through the default `StderrSink` with the USB interrupt live, with stdio over USB alone and over USB and UART, while a 512-byte control frame in the same run is observed at 512 or more, so the depth is a measurement and not an unpainted stack; the 0.2.0 run is recorded there. That a consumer's sink does not log is review-only: the sink is outside this tree |
+| AR-5 | `examples/bench/cr4_ring_sink_costs.cpp`, run on device; the record in `examples/bench/run-record.md` | The deepest of the measured statements (the first in the image, fixed and exponent floats, strings, and a message cut at capacity) reaches no more than 1,792 bytes below its caller in a `Release`, a `Debug` and a `MinSizeRel` build on the RP2350, through a `RingSink` and through the default `StderrSink` with the USB interrupt live, with stdio over USB alone and over USB and UART, while a 512-byte control frame in the same run is observed at 512 or more, so the depth is a measurement and not an unpainted stack. That a consumer's sink does not log is review-only: the sink is outside this tree |
 | AR-6 | the consumer case `pico-w-refused` in `house.toml`, built by the `consumer` gate over `tests/consumer-board/` | A consumer adding the library on `pico_w` fails at configure, saying `PICO_LOGGING needs PICO_PLATFORM rp2350` |
 | FR-1 | `logging_test` (`LogLineWritesWhenEnabled`, `HeaderStartsWithFormattedTimestamp`, `LabelAndColorMatchLevels`, `ControlCharactersInTextAreEscaped`, `TheCutNeverSplitsAnEscape`, `TheCutNeverSplitsAdjacentEscapes`) | One statement produces one newline-terminated line carrying a complete timestamp, the level label, and `<file>:<line>: ` immediately before the message; a newline, carriage return, tab, escape or delete byte in text streamed as a `string_view`, a `const char*`, a literal or a `char` renders as its escape, a backslash doubles, a UTF-8 sequence passes through unchanged, and the line's only newline is its last byte; a line cut at capacity keeps an escape whole or drops it whole, at every position the cut can reach |
 | FR-2 | `logging_test` (`EachLineIsExactlyOneWriteAndOneFlush`) | Exactly one `write()` and one `flush()` per statement, the write carrying the whole line |
@@ -511,7 +508,7 @@ that test applies (`EN-02.5`).
 | CR-2 | `logging_test` (`CustomSinkReceivesOutputAndDefaultRestored`) for the publication; review of `set_sink` for the limitation | A statement after `set_sink` reaches the new sink. That `set_sink` does not wait for a context already inside the old sink's `write()` is a limitation and not a behaviour: no input can make the library fail to honour it, so it is established by the documentation on `set_sink` and `get_sink` |
 | CR-3 | Review of `StderrSink`'s class note in `sinks.hpp` | The note states the constraint and names `RingSink` as the supported route from interrupt context, which CR-4 tests. Review-only: reproducing the hazard needs a newlib built with FILE locking, an interrupt and a deliberate deadlock, a test that hangs on success |
 | CR-4 | `ring_sink_test` (`EveryWriteTakesTheProducerLockOnceAndDrainNever`, `SurvivesConcurrentProducersAndAConsumer`, `TheStreamCheckRejectsEachFault`), and the same suite as `RingSinkTest.UnderThreadSanitizer`; `tests/device/main.cpp` (`ring-sink-irq-producers-preserve-lines`) | Every `write()` takes the lock exactly once, on the dropping paths too, and `drain()` never does. Under three producer threads and a consumer, every forwarded line is one that was offered, byte for byte, each producer's lines arrive in order with none repeated, and forwarded + dropped equals offered; the check applying that is shown to reject a torn, repeated, reordered or uncounted line; ThreadSanitizer reports no race. The device case uses mainline and hardware-alarm IRQ producers with the SDK critical-section adapter, full-ring drops and slot reuse; every forwarded record matches an offered record byte for byte, per-producer order has no duplicates, mainline precedes IRQ in each accepted pair, and forwarded + dropped equals offered |
-| CR-5 | `examples/bench/measurements.md` — "CR-5: does the timestamp path take a lock?" | For each toolchain and SDK recorded there, `__tz_lock` is `bx lr` or branches to a `__retarget_lock_acquire` that is `bx lr`, and the SDK's clock read takes no lock. A port that retargets newlib's locks makes those bodies real and is outside what CR-5 permits; re-derived with the commands the record carries |
+| CR-5 | `examples/bench/run-record.md`, "Does the timestamp path take a lock?" | For each toolchain and SDK recorded there, `__tz_lock` is `bx lr` or branches to a `__retarget_lock_acquire` that is `bx lr`, and the SDK's clock read takes no lock. A port that retargets newlib's locks makes those bodies real and is outside what CR-5 permits; re-derived with the commands the record carries |
 | OR-1 | `logging_test` (`CompileTimeCeilingDiscardsOperandsAndRuntimeFilterDoesNot`, `LogEnabledCombinesBothFilters`) | Above the ceiling the operand is not evaluated; below it but above the runtime level it is, and nothing is emitted |
 | OR-2 | `logging_test` (`IsEnabledReflectsTheRuntimeLevelAlone`); `level_odr_test` (`EachUnitLogsAtTheLevelItWasCompiledWith`); ctest `pico_logging_level_ceiling_is_macro_only`, `pico_logging_level_ceiling_check_refuses` | `is_enabled` answers the runtime question only; two units at different ceilings each behave as compiled; outside comments, every line of every file under `src/` naming the ceiling (or a macro whose `#define` names it or sits in a conditional on it) is a preprocessor directive or a continued `#define`, and a conditional on the ceiling contains only preprocessor lines. The check rejects an `inline constexpr` variable, a function reading an enable macro, a function logging through a statement macro, a definition selected by `#if` or by `#ifdef` on the ceiling, a macro so selected and then read, an alias, and a use in a header of another extension (forms the behavioural case cannot see, because the optimiser folds them) |
 | OR-3 | `logging_test` (`SetLevelStoresWhatItIsGiven`); `level_odr_test` (`TheRuntimeLevelIsSharedAndUncapped`) | `set_level(TRACE)` is read back as `TRACE` regardless of the library's own ceiling |

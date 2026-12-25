@@ -6,7 +6,7 @@
 # ("functionRegex[, replacement[, reason]]" entries separated by semicolons).
 # ReportDefaultFunctions is off so that only the printf family is reported. An
 # entry's reason cannot contain a comma. The negative control is
-# tests/varargs/printf_rule_control.py.
+# tests/logging/printf_rule_control.py.
 InheritParentConfig: true
 CheckOptions:
   bugprone-unsafe-functions.ReportDefaultFunctions: false

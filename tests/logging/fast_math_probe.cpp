@@ -3,8 +3,7 @@
 // fail to compile. As written, logging text and integers, this builds under
 // -ffast-math, so a fast-math consumer can log. PROBE=1 streams a double, and
 // the build must then fail with the reason, once per flag. The object has a
-// main() so that it is a program's and not a stray external function.
-// FR-5
+// main() so that it is a program's and not a stray external function (FR-5).
 #include "pico_logging/logging/logging.hpp"
 
 int main() {

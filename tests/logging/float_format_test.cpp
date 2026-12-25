@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The hand-rolled float formatter, at every edge of its domain (FR-5).
 
+#include "pico_logging/logging/detail/float_format.hpp"
+
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -14,13 +16,14 @@
 
 #include <gtest/gtest.h>
 
+#include "pico_logging/logging/limits.hpp"
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/testing/capture_sink.hpp"
 
 namespace {
 
 /// Formats into a full-size scratch buffer and returns a string.
-std::string format(double value) {
+[[nodiscard]] std::string format(double value) {
     std::array<char, pico_logging::NUMERIC_FORMAT_SIZE> buffer{};
     const std::string_view formatted =
         pico_logging::detail::format_float(value, buffer);

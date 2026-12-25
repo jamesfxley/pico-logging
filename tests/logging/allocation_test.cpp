@@ -22,6 +22,7 @@
 #include "pico_logging/logging/logging.hpp"
 #include "pico_logging/logging/ring_sink.hpp"
 #include "pico_logging/logging/sinks.hpp"
+#include "sink_guard.hpp"
 
 // Exactly one translation unit per executable may include this: the replaceable
 // allocation functions cannot be inline, so a second include fails to link.
@@ -32,7 +33,7 @@ namespace {
 using emb_util::testing::AllocationGuard;
 
 /// Sink with fixed storage, so the counter sees only the library's allocations.
-class FixedSink : public pico_logging::Sink {
+class FixedSink : public pico_logging::ISink {
    public:
     void write(std::string_view text) override {
         const std::size_t to_copy = std::min(text.size(), data_.size() - size_);
@@ -57,20 +58,6 @@ class FixedSink : public pico_logging::Sink {
     int writes_ = 0;
 };
 
-// Installs a sink for the duration of a scope, restoring the default on exit.
-struct SinkGuard {
-    explicit SinkGuard(pico_logging::Sink* sink) {
-        pico_logging::set_sink(sink);
-    }
-
-    ~SinkGuard() { pico_logging::set_sink(nullptr); }
-
-    SinkGuard(const SinkGuard&) = delete;
-    SinkGuard& operator=(const SinkGuard&) = delete;
-    SinkGuard(SinkGuard&&) = delete;
-    SinkGuard& operator=(SinkGuard&&) = delete;
-};
-
 }  // namespace
 
 TEST(AllocationTest, TheCounterObservesAnAllocation) {
@@ -84,8 +71,8 @@ TEST(AllocationTest, TheCounterObservesAnAllocation) {
     EXPECT_EQ(forced.size(), 1024U);
 }
 
-// Every inserter branch, over a burst long enough to exhaust first-call caches.
-// AR-1, FR-7
+// Every inserter branch, over a burst long enough to exhaust first-call caches
+// (AR-1, FR-7).
 TEST(AllocationTest, TheLogPathAllocatesNothing) {
     FixedSink sink;
     const SinkGuard sink_guard(&sink);
@@ -127,8 +114,7 @@ TEST(AllocationTest, TheLogPathAllocatesNothing) {
 }
 
 // A truncating line takes a different path through the buffer, via the rewind
-// and the marker.
-// AR-1
+// and the marker (AR-1).
 TEST(AllocationTest, TruncationAllocatesNothing) {
     FixedSink sink;
     const SinkGuard sink_guard(&sink);
@@ -147,8 +133,7 @@ TEST(AllocationTest, TruncationAllocatesNothing) {
     EXPECT_NE(sink.str().find("..."), std::string_view::npos);
 }
 
-// The IRQ-side sink is on the log path too.
-// AR-1
+// The IRQ-side sink is on the log path too (AR-1).
 TEST(AllocationTest, RingSinkQueuesAndDrainsWithoutAllocating) {
     FixedSink target;
     std::mutex lock;

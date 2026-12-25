@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.26)
 
+include(cmake/pico_family_bootstrap.cmake)
+
 # Requires an RP2350: ARMv6-M lacks the exclusive access lock-free atomics need
 # (CR-1, AR-6). As a dependency the consumer chooses the board.
-include(cmake/pico_family_bootstrap.cmake)
 pico_family_bootstrap(PICO_LOGGING PLATFORM rp2350)
 
 project(pico_logging VERSION 0.2.0 LANGUAGES C CXX ASM)
@@ -18,6 +19,7 @@ pico_family_init_sdk(${PICO_LOGGING_BUILD_FIRMWARE})
 # device-test helper applies -Werror to its owned sources and the warning gate
 # checks all owned build output. FREESTANDING follows the toolchain.
 house_cxx_add_strict_target(pico_logging_strict
+    LANGUAGES CXX
     VENDOR_SOURCES ${PICO_LOGGING_BUILD_FIRMWARE})
 
 # Declares PICO_LOGGING_SANITIZE. It comes before the targets and is build-wide,
@@ -59,7 +61,7 @@ pico_family_propagate_install(PICO_LOGGING EMB_UTIL)
 # RingSink's storage is emb_util's RingBuffer and the allocation harness is its
 # counter, so this is a PUBLIC link and a DEPENDENCIES entry in the package.
 pico_family_dependency(emb_util
-    REPOSITORY "https://github.com/jamesfxley/emb-util.git"
+    REPOSITORY https://github.com/jamesfxley/emb-util.git
     REVISION b950047e8ec6e2a2aebb04c59d82ff333abc47f6)
 pico_family_make_available(emb_util)
 

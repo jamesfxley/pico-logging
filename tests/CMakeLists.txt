@@ -7,7 +7,6 @@
 add_subdirectory(core)
 add_subdirectory(logging)
 add_subdirectory(testing)
-add_subdirectory(varargs)
 
 # The documents' examples, compiled from the documents so that an API change
 # that breaks one fails this build.

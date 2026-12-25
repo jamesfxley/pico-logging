@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What a log statement costs the context it runs in, through a RingSink behind
 // the SDK's critical_section and through the default StderrSink (AR-5, CR-4).
-// The method, the statements and the conditions are in measurements.md beside
+// The method, the statements and the conditions are in run-record.md beside
 // this file.
 //
 // Each of the two figures has a negative control. The stack depth is read from
@@ -71,7 +71,7 @@ class TimedCriticalSection {
 
 // Counts what it is handed and keeps nothing, so draining costs little and
 // never touches stdio.
-class CountingSink final : public pico_logging::Sink {
+class CountingSink final : public pico_logging::ISink {
    public:
     void write(std::string_view text) override { bytes_ += text.size(); }
 
@@ -90,13 +90,13 @@ constexpr std::uint32_t PAINT = 0xDEADBEEFU;
 // overwrite the frame of the function doing the painting.
 constexpr std::uintptr_t PAINT_GUARD = 128;
 
-std::uintptr_t stack_pointer() {
+[[nodiscard]] std::uintptr_t stack_pointer() {
     std::uintptr_t sp = 0;
     asm volatile("mov %0, sp" : "=r"(sp));
     return sp;
 }
 
-std::uintptr_t paint_floor() {
+[[nodiscard]] std::uintptr_t paint_floor() {
     return reinterpret_cast<std::uintptr_t>(&__scratch_y_end__);
 }
 
@@ -110,7 +110,7 @@ std::uintptr_t paint_floor() {
 
 // The lowest address below `top` no longer holding the pattern, as a depth
 // below `top`. Zero means nothing below the guard was touched.
-[[gnu::noinline]] std::uintptr_t depth_below(std::uintptr_t top) {
+[[nodiscard, gnu::noinline]] std::uintptr_t depth_below(std::uintptr_t top) {
     for (std::uintptr_t word = paint_floor(); word < top - PAINT_GUARD;
          word += sizeof(std::uint32_t)) {
         if (*reinterpret_cast<volatile std::uint32_t*>(word) != PAINT) {
@@ -123,7 +123,7 @@ std::uintptr_t paint_floor() {
 // The deepest stack any of `statement`'s calls reached, measured from this
 // function's own stack pointer, with interrupts masked for the duration.
 template <typename Statement>
-[[gnu::noinline]] std::uintptr_t measure_depth(Statement statement) {
+[[nodiscard, gnu::noinline]] std::uintptr_t measure_depth(Statement statement) {
     const std::uint32_t saved = save_and_disable_interrupts();
     const std::uintptr_t top = stack_pointer();
     paint(top);
@@ -139,7 +139,8 @@ template <typename Statement>
 // The handler's own frames may land in the figure, which overstates it, so it
 // is still a bound. PRIMASK is untouched.
 template <typename Statement>
-[[gnu::noinline]] std::uintptr_t measure_depth_usb_live(Statement statement) {
+[[nodiscard, gnu::noinline]] std::uintptr_t measure_depth_usb_live(
+    Statement statement) {
     std::array<bool, NUM_IRQS> enabled{};
     for (unsigned int irq = 0; irq < NUM_IRQS; ++irq) {
         enabled[irq] = irq_is_enabled(irq);

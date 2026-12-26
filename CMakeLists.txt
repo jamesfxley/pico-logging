@@ -7,7 +7,7 @@ include(cmake/pico_family_bootstrap.cmake)
 # (CR-1, AR-6). As a dependency the consumer chooses the board.
 pico_family_bootstrap(PICO_LOGGING PLATFORM rp2350)
 
-project(pico_logging VERSION 0.2.0 LANGUAGES C CXX ASM)
+project(pico_logging VERSION 0.3.0 LANGUAGES C CXX ASM)
 
 # No firmware-conditional code: one portable library serves host and firmware
 # builds. The SDK is initialised only so the cross tree is the family's one

@@ -21,7 +21,7 @@ namespace pico_logging {
 /// CMakeLists.txt. The policy is in the README, Releases.
 inline constexpr int VERSION_MAJOR = 0;
 /// Minor version.
-inline constexpr int VERSION_MINOR = 2;
+inline constexpr int VERSION_MINOR = 3;
 /// Patch version.
 inline constexpr int VERSION_PATCH = 0;
 

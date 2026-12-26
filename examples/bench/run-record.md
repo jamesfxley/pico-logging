@@ -9,8 +9,9 @@ Re-measure by rebuilding the run below. A number without its build type and
 toolchain cannot be compared against anything.
 
 The method of each measurement comes first, then one section for each release
-measured. The rigs are `ar2_heap_watermark.cpp` and `cr4_ring_sink_costs.cpp`
-beside this file; `README.md` says how to build, flash and read them.
+measured, newest first. The rigs are `ar2_heap_watermark.cpp` and
+`cr4_ring_sink_costs.cpp` beside this file; `README.md` says how to build, flash
+and read them.
 
 ## Does the log path through `StderrSink` allocate?
 
@@ -144,6 +145,134 @@ arm-none-eabi-objdump -d libc_a-tzlock.o
 arm-none-eabi-ar x "$LIB" libc_a-lock.o
 arm-none-eabi-objdump -d libc_a-lock.o
 ```
+
+## 0.3.0
+
+### Allocation through the default sink
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-26 |
+| pico-logging | 0.3.0; the library and bench sources are those of the commit that adds this record |
+| emb-util | 0.3.0 at `b950047e`, fetched through the pinned dependency |
+| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz |
+| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Build type | `Release` |
+| Stdio | USB alone |
+| Sink | the default `StderrSink` |
+| Image | `ar2_heap_watermark.uf2`, built as `README.md` says |
+
+The first report captured whole (`BUFSIZ=1024`, burst of 500, control
+`malloc(1024)`):
+
+| Sample since baseline | `_malloc_r` calls | Bytes | `uordblks` | Break |
+|---|---|---|---|---|
+| Baseline, before any log | 0 | 0 | 1100 | `0x20004000` |
+| After one `StderrSink` line | 0 | 0 | 1100 | `0x20004000` |
+| After the burst | 0 | 0 | 1100 | `0x20004000` |
+| After the control `malloc` | 1 | 1024 | 2132 | `0x20005000` |
+
+Result: the log path through `StderrSink` reached `_malloc_r` 0 times across
+501 lines, and the control moved every column, so the zero is a measurement.
+
+### Image inspection
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-26 |
+| pico-logging | 0.3.0; the library sources are those of the commit that adds this record |
+| emb-util | 0.3.0 at `b950047e`, fetched through the pinned dependency |
+| Pico SDK | 2.3.0 |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`, newlib 4.6.0.20260123) |
+| Build type | `Release`, `PICO_BOARD=pico2_w` |
+| Image | `build-firmware/tests/firmware/pico_logging_log_probe.elf`, from `python3 dev.py build --tree firmware` |
+
+| Step | Result |
+|---|---|
+| `StderrSink` symbols linked | yes |
+| `printf` linked | no |
+| `__swsetup_r` present | yes |
+| `__smakebuf_r` present | yes |
+| `__smakebuf_r` calls | `_fstat_r`, `_malloc_r` twice, `_isatty_r` |
+
+Result: an image linking `StderrSink`, and logging through a different sink,
+links `__swsetup_r` and `__smakebuf_r`, and `__smakebuf_r` calls `_malloc_r`.
+
+### Stack depth and lock hold
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-26 |
+| pico-logging | 0.3.0; the library and bench sources are those of the commit that adds this record |
+| emb-util | 0.3.0 at `b950047e`, fetched through the pinned dependency |
+| Board | `pico2_w` (RP2350), `clk_sys` 150 MHz, USB host attached |
+| Pico SDK | 2.3.0, `PICO_CLIB=newlib` |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Image | `cr4_ring_sink_costs.uf2`, one configure per build type and stdio routing, built as `README.md` says |
+
+Each row is the first report captured whole from its image; the microseconds
+are as the rig prints them, rounded down. Every run counted 513,344 bytes
+forwarded and the one dropped line described above.
+
+| Build type | Stdio | Control frame (bytes) | Deepest, `RingSink` (bytes) | Deepest, `StderrSink` (bytes) | Control hold (cycles, µs) | Longest line, worst of 1,000 (cycles, µs) |
+|---|---|---|---|---|---|---|
+| `Release` | USB | 512 | 1436 | 1436 | 1820, 12 | 1089, 7 |
+| `Release` | USB and UART | 512 | 1436 | 1436 | 1884, 12 | 1088, 7 |
+| `Debug` | USB | 532 | 1372 | 1428 | 2020, 13 | 1232, 8 |
+| `Debug` | USB and UART | 532 | 1372 | 1372 | 2048, 13 | 1397, 9 |
+| `MinSizeRel` | USB | 520 | 1444 | 1444 | 1833, 12 | 1130, 7 |
+| `MinSizeRel` | USB and UART | 520 | 1444 | 1444 | 1729, 11 | 887, 5 |
+
+The deepest statement in every build was the `string_view` with a `bool` and a
+`char`, or in `MinSizeRel` equally the message cut at capacity. Through
+`StderrSink` each statement reached the same depth as through `RingSink`, with
+one exception: in `Debug` with stdio over USB, the `string_view` statement
+reached 1,428 bytes, 56 more than through `RingSink`. An excursion into the USB
+driver, as the method describes, accounts for such a difference.
+
+Result: the deepest statement reached 1,444 bytes below its caller, within
+AR-5's 1,792, and the control frame was observed at 512 or more in every run.
+`RingSink::write` held the lock with interrupts masked for at most 1,397 cycles
+(9.3 µs at 150 MHz) for a 513-byte line, and the 10 µs control was
+observed in every run.
+
+### Timestamp lock
+
+| Condition | Value |
+|---|---|
+| Date | 2026-12-26 |
+| Toolchain | `arm-none-eabi-gcc` 14.2.1 (`14.2.rel1-1`), newlib 4.6.0.20260123 |
+| Pico SDK | 2.3.0 |
+| Multilib | `thumb/v8-m.main+fp/softfp` (RP2350) |
+| Linked image | `cr4_ring_sink_costs.elf`, `Release`, stdio over USB, the image of the stack depth and lock hold run above, with emb-util 0.3.0 at `b950047e` |
+
+| Step | Result |
+|---|---|
+| `localtime_r` (`libc_a-lcltime_r.o`) references `__tz_lock` | yes |
+| `strftime` (`libc_a-strftime.o`) references `__tz_lock` | yes |
+| `__tz_lock` body, in the archive and in the linked image | `bx lr` |
+| `__retarget_lock_acquire` in the archive | not present: this newlib is not built with retargetable locking |
+
+The clock read, from the same linked image: `_gettimeofday` is the SDK's, and
+calls `time_us_64` (two reads of the timer's high word around one of its low
+word, retried until the high word agrees), then a 64-bit division helper. It
+takes no lock and calls nothing else.
+
+Result: the timestamp path takes newlib's TZ lock in the call graph, and that
+lock is an empty function in this toolchain. The SDK 2.3.0 clock read takes no
+lock. The hazard CR-3 describes is therefore not reachable through
+`format_timestamp` in these builds. It becomes reachable the moment a port
+supplies a real `__retarget_lock_*`, which is what a FreeRTOS build does.
+
+Two further observations from the same inspection bear on the allocation
+requirement (AR-1) and not on the lock question (CR-5):
+
+- `_tzset_unlocked_r` references `_malloc_r` and `free`. The allocator is in
+  the timestamp path's link graph, whether or not it is reached. That is why
+  AR-1 cites the AR-2 burst above and does not rest on the symbol gates.
+- `strftime` references `sniprintf`, newlib's integer-only formatter, the
+  non-allocating one.
 
 ## 0.2.0
 
